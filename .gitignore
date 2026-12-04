@@ -1,20 +1,22 @@
-# Dependencies
-/node_modules
+# 依赖
+node_modules/
+**/node_modules/
 
-# Production
-/build
+# 构建产物
+dist/
+rspress-blog/dist/
+coding-doc/build/
+coding-doc/.docusaurus/
 
-# Generated files
-.docusaurus
-.cache-loader
-
-# Misc
+# 本地环境与日志
+.env*
+!.env.example
 .DS_Store
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+*.log
 
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+# IDE
+.idea/
+.vscode/
+
+# 本地工具产物
+.screenshots/

@@ -1,0 +1,32 @@
+[
+    {
+        "type": "dir",
+        "name": "01-快速入门",
+        "label": "01-快速入门",
+        "collapsed": true
+    },
+    {
+        "type": "dir",
+        "name": "02-模型定义",
+        "label": "02-模型定义",
+        "collapsed": true
+    },
+    {
+        "type": "dir",
+        "name": "03-增删改查CRUD",
+        "label": "03-增删改查 CRUD",
+        "collapsed": true
+    },
+    {
+        "type": "dir",
+        "name": "04-表关系",
+        "label": "04-表关系",
+        "collapsed": true
+    },
+    {
+        "type": "dir",
+        "name": "05-Alembic迁移",
+        "label": "05-Alembic 迁移",
+        "collapsed": true
+    }
+]

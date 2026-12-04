@@ -1,0 +1,14 @@
+[
+  {
+    "type": "dir",
+    "name": "常用资源",
+    "label": "常用资源",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "静态站工具",
+    "label": "静态站工具",
+    "collapsed": true
+  }
+]

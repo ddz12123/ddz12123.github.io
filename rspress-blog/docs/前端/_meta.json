@@ -1,0 +1,74 @@
+[
+  {
+    "type": "dir",
+    "name": "js",
+    "label": "JavaScript",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "nextjs",
+    "label": "Next.js",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "typeScript",
+    "label": "TypeScript",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "scss",
+    "label": "SCSS",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "uniapp",
+    "label": "UniApp",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "工程化",
+    "label": "工程化",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "网络请求",
+    "label": "网络请求",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "面试",
+    "label": "面试",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "tools",
+    "label": "工具",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "工具函数",
+    "label": "工具函数",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "electron",
+    "label": "Electron",
+    "collapsed": true
+  },
+  {
+    "type": "dir",
+    "name": "vue",
+    "label": "Vue",
+    "collapsed": true
+  }
+]

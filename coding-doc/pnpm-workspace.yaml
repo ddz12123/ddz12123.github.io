@@ -1,0 +1,5 @@
+allowBuilds:
+  '@swc/core': true
+  core-js: true
+patchedDependencies:
+  docusaurus-live-brython: patches/docusaurus-live-brython.patch

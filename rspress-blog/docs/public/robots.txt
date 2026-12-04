@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+
+User-agent: Baiduspider
+Allow: /
+
+Sitemap: https://ddz12123.github.io/rspress-blog/sitemap.xml

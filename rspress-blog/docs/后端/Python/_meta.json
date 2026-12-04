@@ -1,0 +1,22 @@
+[
+    {
+        "type": "dir",
+        "name": "知识点",
+        "label": "知识点",
+        "collapsed": true
+    },
+    "虚拟环境",
+    "uv",
+    {
+        "type": "dir",
+        "name": "fastapi",
+        "label": "FastAPI",
+        "collapsed": true
+    },
+    {
+        "type": "dir",
+        "name": "SQLAlchemy",
+        "label": "SQLAlchemy",
+        "collapsed": true
+    }
+]

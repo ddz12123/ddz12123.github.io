@@ -1,0 +1,32 @@
+[
+  {
+    "text": "首页",
+    "link": "/",
+    "activeMatch": "^/(index(\\.html)?)?$"
+  },
+  {
+    "text": "前端",
+    "link": "/前端/js/Generator",
+    "activeMatch": "^/(前端|%E5%89%8D%E7%AB%AF)/"
+  },
+  {
+    "text": "后端",
+    "link": "/后端/MySql/00-阅读指南",
+    "activeMatch": "^/(后端|%E5%90%8E%E7%AB%AF)/"
+  },
+  {
+    "text": "DevOps",
+    "link": "/devops/容器技术/docker",
+    "activeMatch": "^/devops/"
+  },
+  {
+    "text": "AI",
+    "link": "/AI/lm-studio/换下载源",
+    "activeMatch": "^/AI/"
+  },
+  {
+    "text": "工具",
+    "link": "/工具/常用资源/常用网站",
+    "activeMatch": "^/(工具|%E5%B7%A5%E5%85%B7)/"
+  }
+]
