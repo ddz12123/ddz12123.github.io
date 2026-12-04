@@ -3,27 +3,55 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ddz12123 的站点</title>
-    <meta name="description" content="知识小屋与编程学习文档，统一部署在 GitHub Pages。" />
+    <title>技术笔记与编程文档 | ddz12123</title>
+    <meta
+      name="description"
+      content="知识小屋技术笔记与编程学习文档，包含前端、后端、DevOps、AI、Python、Go、数据库与运维内容。"
+    />
+    <meta name="theme-color" content="#101722" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d1014" media="(prefers-color-scheme: dark)" />
     <style>
       :root {
         color-scheme: light dark;
-        --bg: #f4f6f8;
-        --panel: #ffffff;
-        --border: #d8dde4;
-        --text: #1b1f24;
-        --muted: #5b6672;
-        --accent: #1f6feb;
+        --page: #f3f5f7;
+        --surface: #ffffff;
+        --ink: #12161c;
+        --muted: #5e6673;
+        --line: #dce1e7;
+        --hero: #101722;
+        --hero-text: #f7f9fc;
+        --hero-muted: #aeb8c6;
+        --hero-line: #263140;
+        --hero-blue: #6ea0ff;
+        --hero-green: #4fd1a5;
+        --blue: #2563eb;
+        --blue-strong: #1d4ed8;
+        --blue-soft: #eaf1ff;
+        --blue-contrast: #ffffff;
+        --green: #0b8a63;
+        --green-strong: #087a57;
+        --green-soft: #e7f6f0;
+        --green-contrast: #ffffff;
+        --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       }
 
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #14181d;
-          --panel: #1c2229;
-          --border: #303a45;
-          --text: #e6e9ed;
-          --muted: #9aa4b1;
-          --accent: #58a6ff;
+          --page: #0d1014;
+          --surface: #151a21;
+          --ink: #e9edf2;
+          --muted: #9aa4b2;
+          --line: #2a313b;
+          --hero: #151b26;
+          --blue: #6ea0ff;
+          --blue-strong: #8ab4ff;
+          --blue-soft: #12203a;
+          --blue-contrast: #0c1220;
+          --green: #4fd1a5;
+          --green-strong: #6ee0b8;
+          --green-soft: #0f2a21;
+          --green-contrast: #0c1220;
         }
       }
 
@@ -31,162 +59,661 @@
         box-sizing: border-box;
       }
 
+      html {
+        min-height: 100%;
+      }
+
       body {
         margin: 0;
         min-height: 100vh;
+        background: var(--page);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      ::selection {
+        background: var(--ink);
+        color: var(--page);
+      }
+
+      a {
+        color: inherit;
+      }
+
+      .container {
+        width: 100%;
+        max-width: 1120px;
+        margin: 0 auto;
+        padding-left: 24px;
+        padding-right: 24px;
+      }
+
+      .hero {
+        background: var(--hero);
+        color: var(--hero-text);
+      }
+
+      .topbar {
         display: flex;
         align-items: center;
-        justify-content: center;
-        padding: 48px 20px;
-        background: var(--bg);
-        color: var(--text);
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-        line-height: 1.6;
+        justify-content: space-between;
+        gap: 24px;
+        height: 72px;
+        border-bottom: 1px solid var(--hero-line);
       }
 
-      .page {
-        width: 100%;
-        max-width: 880px;
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--hero-text);
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        text-decoration: none;
       }
 
-      .header {
-        margin-bottom: 32px;
+      .brand-mark {
+        display: inline-flex;
+        gap: 3px;
       }
 
-      .eyebrow {
-        margin: 0 0 8px;
-        color: var(--muted);
+      .brand-mark span {
+        display: block;
+        width: 8px;
+        height: 8px;
+      }
+
+      .brand-mark span:first-child {
+        background: var(--hero-blue);
+      }
+
+      .brand-mark span:last-child {
+        background: var(--hero-green);
+      }
+
+      .topnav {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+      }
+
+      .topnav a {
+        color: var(--hero-muted);
         font-size: 13px;
-        letter-spacing: 0.04em;
+        text-decoration: none;
+        transition: color 160ms ease;
       }
 
-      h1 {
-        margin: 0 0 10px;
-        font-size: 30px;
-        line-height: 1.3;
+      .topnav a:hover {
+        color: var(--hero-text);
       }
 
-      .intro {
+      .hero-inner {
+        padding-top: 72px;
+        padding-bottom: 56px;
+      }
+
+      .hero h1 {
+        max-width: 20ch;
+        margin: 0 0 20px;
+        font-size: clamp(40px, 5.6vw, 68px);
+        font-weight: 800;
+        line-height: 1.1;
+        letter-spacing: -0.035em;
+      }
+
+      .hero-text {
+        max-width: 58ch;
         margin: 0;
-        color: var(--muted);
-        font-size: 15px;
+        color: var(--hero-muted);
+        font-size: 16px;
+        line-height: 1.85;
       }
 
-      .cards {
+      .hero-stats {
+        display: flex;
+        align-items: stretch;
+        flex-wrap: wrap;
+        margin-top: 40px;
+      }
+
+      .hero-stat {
+        padding: 0 40px;
+        border-left: 1px solid var(--hero-line);
+      }
+
+      .hero-stat:first-child {
+        padding-left: 0;
+        border-left: 0;
+      }
+
+      .hero-stat strong {
+        display: block;
+        font-size: 30px;
+        font-weight: 800;
+        line-height: 1.2;
+      }
+
+      .hero-stat span {
+        display: block;
+        margin-top: 4px;
+        color: var(--hero-muted);
+        font-size: 13px;
+      }
+
+      .hero-stat-notes strong {
+        color: var(--hero-blue);
+      }
+
+      .hero-stat-docs strong {
+        color: var(--hero-green);
+      }
+
+      .hero-rule {
+        display: flex;
+        height: 3px;
+      }
+
+      .hero-rule::before,
+      .hero-rule::after {
+        content: "";
+        flex: 1;
+      }
+
+      .hero-rule::before {
+        background: var(--hero-blue);
+      }
+
+      .hero-rule::after {
+        background: var(--hero-green);
+      }
+
+      .site-main {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 16px;
+        gap: 24px;
+        align-items: stretch;
+        padding-top: 56px;
+        padding-bottom: 48px;
       }
 
-      .card {
+      .site-card {
+        --accent: var(--blue);
+        --accent-strong: var(--blue-strong);
+        --accent-soft: var(--blue-soft);
+        --accent-contrast: var(--blue-contrast);
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        padding: 24px;
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        background: var(--panel);
-        color: inherit;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--surface);
+        color: var(--ink);
         text-decoration: none;
-        transition: border-color 0.15s ease;
+        transition: border-color 180ms ease;
       }
 
-      .card:hover {
+      .site-card-notes {
+        --accent: var(--blue);
+        --accent-strong: var(--blue-strong);
+        --accent-soft: var(--blue-soft);
+        --accent-contrast: var(--blue-contrast);
+      }
+
+      .site-card-docs {
+        --accent: var(--green);
+        --accent-strong: var(--green-strong);
+        --accent-soft: var(--green-soft);
+        --accent-contrast: var(--green-contrast);
+      }
+
+      .site-card:hover {
         border-color: var(--accent);
       }
 
-      .card:focus-visible {
+      .site-card:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
 
       .card-head {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: space-between;
-        gap: 12px;
+        flex-wrap: wrap;
+        gap: 20px;
+        padding: 24px;
+        border-bottom: 1px solid var(--line);
+        background: var(--accent-soft);
       }
 
-      .card h2 {
-        margin: 0;
-        font-size: 19px;
+      .card-brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
       }
 
-      .tag {
+      .logo-tile {
+        width: 60px;
+        height: 60px;
         flex: none;
-        padding: 2px 8px;
-        border: 1px solid var(--border);
-        border-radius: 999px;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #ffffff;
+      }
+
+      .logo-tile img {
+        display: block;
+        width: 46px;
+        height: 46px;
+        object-fit: contain;
+      }
+
+      .card-kicker {
+        margin: 0 0 4px;
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .card-title {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .card-stats {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 4px;
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+
+      .card-stats strong {
+        color: var(--ink);
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .card-body {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        gap: 20px;
+        padding: 24px;
+      }
+
+      .card-text {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.8;
+      }
+
+      .tag-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .tag-list li {
+        padding: 4px 10px;
+        border-radius: 6px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      .enter-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 44px;
+        margin-top: auto;
+        border-radius: 10px;
+        background: var(--accent);
+        color: var(--accent-contrast);
+        font-size: 14px;
+        font-weight: 600;
+        transition: background-color 160ms ease;
+      }
+
+      .enter-btn svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      .site-card:hover .enter-btn {
+        background: var(--accent-strong);
+      }
+
+      .site-footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        padding-top: 24px;
+        padding-bottom: 40px;
+        border-top: 1px solid var(--line);
         color: var(--muted);
         font-size: 12px;
       }
 
-      .card p {
-        margin: 0;
+      .site-footer a {
         color: var(--muted);
-        font-size: 14px;
+        text-decoration: none;
+        transition: color 160ms ease;
       }
 
-      .enter {
-        margin-top: auto;
-        padding-top: 8px;
-        color: var(--accent);
-        font-size: 14px;
+      .site-footer a:hover {
+        color: var(--ink);
       }
 
-      .footer {
-        margin-top: 28px;
-        color: var(--muted);
-        font-size: 13px;
-        text-align: center;
+      @media (max-width: 860px) {
+        .site-main {
+          grid-template-columns: 1fr;
+        }
       }
 
       @media (max-width: 640px) {
-        body {
-          align-items: flex-start;
-          padding-top: 32px;
+        .container {
+          padding-left: 20px;
+          padding-right: 20px;
         }
 
-        h1 {
+        .topbar {
+          height: 64px;
+          gap: 16px;
+        }
+
+        .topnav {
+          gap: 14px;
+        }
+
+        .topnav a {
+          font-size: 12px;
+        }
+
+        .hero-inner {
+          padding-top: 48px;
+          padding-bottom: 40px;
+        }
+
+        .hero h1 {
+          font-size: clamp(36px, 11vw, 48px);
+        }
+
+        .hero-text {
+          font-size: 15px;
+        }
+
+        .hero-stats {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 16px;
+          margin-top: 32px;
+        }
+
+        .hero-stat {
+          padding: 0;
+          border-left: 0;
+        }
+
+        .hero-stat strong {
           font-size: 24px;
         }
 
-        .cards {
-          grid-template-columns: 1fr;
+        .hero-stat span {
+          font-size: 12px;
+        }
+
+        .site-main {
+          padding-top: 32px;
+          padding-bottom: 32px;
+        }
+
+        .card-head,
+        .card-body {
+          padding: 20px;
+        }
+
+        .card-title {
+          font-size: 22px;
+        }
+
+        .site-footer {
+          padding-bottom: 28px;
+        }
+      }
+
+      @media (max-width: 380px) {
+        .topnav a:not(:last-child) {
+          display: none;
+        }
+
+        .card-head {
+          gap: 14px;
+        }
+
+        .logo-tile {
+          width: 52px;
+          height: 52px;
+        }
+
+        .logo-tile img {
+          width: 40px;
+          height: 40px;
+        }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .topbar,
+        .hero-inner,
+        .site-card,
+        .site-footer {
+          animation: page-rise 480ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+        }
+
+        .topbar {
+          animation-delay: 20ms;
+        }
+
+        .hero-inner {
+          animation-delay: 60ms;
+        }
+
+        .site-card:nth-child(1) {
+          animation-delay: 120ms;
+        }
+
+        .site-card:nth-child(2) {
+          animation-delay: 180ms;
+        }
+
+        .site-footer {
+          animation-delay: 240ms;
+        }
+      }
+
+      @keyframes page-rise {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
         }
       }
     </style>
   </head>
   <body>
-    <main class="page">
-      <header class="header">
-        <p class="eyebrow">ddz12123.github.io</p>
-        <h1>技术笔记与编程文档</h1>
-        <p class="intro">两个独立站点，统一部署在 GitHub Pages。</p>
+    <section class="hero">
+      <header class="topbar container">
+        <a class="brand" href="./">
+          <span class="brand-mark" aria-hidden="true">
+            <span></span>
+            <span></span>
+          </span>
+          ddz12123
+        </a>
+        <nav class="topnav" aria-label="主导航">
+          <a href="./rspress-blog/">知识小屋</a>
+          <a href="./coding-doc/">编程文档</a>
+          <a href="https://github.com/ddz12123/ddz12123.github.io" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </nav>
       </header>
 
-      <nav class="cards" aria-label="站点导航">
-        <a class="card" href="./rspress-blog/">
-          <div class="card-head">
-            <h2>知识小屋</h2>
-            <span class="tag">笔记</span>
+      <div class="hero-inner container">
+        <h1>技术笔记与编程文档</h1>
+        <p class="hero-text">
+          前端、后端、DevOps、AI、Python、Go、数据库与运维部署，按主题整理。
+        </p>
+        <div class="hero-stats" aria-label="内容统计">
+          <div class="hero-stat hero-stat-notes">
+            <strong>213</strong>
+            <span>篇技术笔记</span>
           </div>
-          <p>前端、后端、DevOps、AI 与效率工具的实践记录和常用配置。</p>
-          <span class="enter">进入站点 →</span>
-        </a>
-
-        <a class="card" href="./coding-doc/">
-          <div class="card-head">
-            <h2>编程学习文档</h2>
-            <span class="tag">教程</span>
+          <div class="hero-stat hero-stat-docs">
+            <strong>194</strong>
+            <span>篇编程教程</span>
           </div>
-          <p>Python、Go、MySQL、Redis、FastAPI、SQLAlchemy、DevOps 系列教程。</p>
-          <span class="enter">进入站点 →</span>
-        </a>
-      </nav>
+          <div class="hero-stat">
+            <strong>7</strong>
+            <span>套教程体系</span>
+          </div>
+        </div>
+      </div>
 
-      <footer class="footer">GitHub Pages · ddz12123</footer>
+      <div class="hero-rule" aria-hidden="true"></div>
+    </section>
+
+    <main class="site-main container">
+      <a class="site-card site-card-notes" href="./rspress-blog/">
+        <div class="card-head">
+          <div class="card-brand">
+            <span class="logo-tile">
+              <img
+                src="./rspress-blog/rspress-icon.png"
+                alt=""
+                width="46"
+                height="46"
+              />
+            </span>
+            <div>
+              <p class="card-kicker">笔记</p>
+              <h2 class="card-title">知识小屋</h2>
+            </div>
+          </div>
+          <div class="card-stats">
+            <span><strong>213</strong> 篇笔记</span>
+            <span><strong>5</strong> 个分类</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <p class="card-text">
+            前端工程化、后端语言、DevOps、AI 与效率工具的实践记录和常用配置。
+          </p>
+          <ul class="tag-list" aria-label="知识小屋分类">
+            <li>前端</li>
+            <li>后端</li>
+            <li>DevOps</li>
+            <li>AI</li>
+            <li>工具</li>
+          </ul>
+          <span class="enter-btn">
+            进入知识小屋
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14" />
+              <path d="m13 6 6 6-6 6" />
+            </svg>
+          </span>
+        </div>
+      </a>
+
+      <a class="site-card site-card-docs" href="./coding-doc/">
+        <div class="card-head">
+          <div class="card-brand">
+            <span class="logo-tile">
+              <img
+                src="./coding-doc/img/logo.svg"
+                alt=""
+                width="46"
+                height="46"
+              />
+            </span>
+            <div>
+              <p class="card-kicker">教程</p>
+              <h2 class="card-title">编程学习文档</h2>
+            </div>
+          </div>
+          <div class="card-stats">
+            <span><strong>194</strong> 篇教程</span>
+            <span><strong>7</strong> 套体系</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <p class="card-text">
+            Python、Go、MySQL、Redis、FastAPI、SQLAlchemy 与 DevOps 教程。
+          </p>
+          <ul class="tag-list" aria-label="编程学习文档教程">
+            <li>Python</li>
+            <li>Go</li>
+            <li>MySQL</li>
+            <li>Redis</li>
+            <li>FastAPI</li>
+            <li>SQLAlchemy</li>
+            <li>DevOps</li>
+          </ul>
+          <span class="enter-btn">
+            进入编程文档
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14" />
+              <path d="m13 6 6 6-6 6" />
+            </svg>
+          </span>
+        </div>
+      </a>
     </main>
+
+    <footer class="site-footer container">
+      <span>ddz12123.github.io</span>
+      <a href="https://github.com/ddz12123/ddz12123.github.io" target="_blank" rel="noopener noreferrer">
+        GitHub 仓库
+      </a>
+    </footer>
   </body>
 </html>
