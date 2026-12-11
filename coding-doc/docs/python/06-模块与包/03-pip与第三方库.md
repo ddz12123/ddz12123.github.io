@@ -13,6 +13,8 @@ pip list                    # 查看已安装的所有库
 pip install requests==2.31.0   # 安装指定版本
 ```
 
+> 💡 Linux 上如果报 `externally-managed-environment`，说明系统 Python 被保护了：先按 6.4 节创建并激活虚拟环境，再安装。
+
 > ⚠️ 新手高频错误：在 Python 交互模式（`>>>` 提示符）里输 `pip install`，会报 SyntaxError。pip 命令要在**系统终端**里执行。
 
 > ⚠️ **Windows 头号坑：提示 `'pip' 不是内部或外部命令`。**
@@ -24,7 +26,7 @@ pip install requests==2.31.0   # 安装指定版本
 pip 默认从国外服务器下载，国内可能很慢。换成清华镜像源，一条命令永久生效：
 
 ```bash
-pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+python -m pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
 ## 试装一个库：requests
@@ -51,7 +53,7 @@ print(len(resp.text))       # 网页源代码的长度
 | pandas | 数据分析、处理 Excel/CSV |
 | openpyxl | 读写 Excel 文件 |
 | matplotlib | 画统计图表 |
-| pillow | 图片处理 |
+| pillow | 图片处理（安装名 `pillow`，代码里导入名是 `PIL`） |
 | pygame | 写 2D 小游戏 |
 | flask / django | 开发网站 |
 
@@ -78,7 +80,7 @@ print(len(resp.text))       # 网页源代码的长度
 50985
 ```
 
-第一行是 HTTP 状态码，`200` 代表访问成功。第二行是网页源代码的长度，数字和这里不一样很正常——网页内容一直在变。如果看到 404 之类，说明那个网址访问不到，检查网络或换个网址试试。
+第一行是 HTTP 状态码，`200` 代表访问成功。第二行是网页源代码的长度，数字和这里不一样很正常——网页内容一直在变。如果看到 404，通常是网址写错了（服务器连上了，但页面不存在）；如果网络不通，requests 会直接抛 `ConnectionError` 之类的异常，而不是返回 404。
 
 **第 2 题：** `pip list` 会列出所有已安装的库和版本号，至少能看到 `pip` 自己。
 

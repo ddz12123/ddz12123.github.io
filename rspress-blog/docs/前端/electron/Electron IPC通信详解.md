@@ -1,304 +1,588 @@
 # Electron IPC 通信详解
 
-> IPC = 进程间通信。主进程和渲染进程是隔离的，想交流就得通过 IPC。
+> 主进程和渲染进程是两个隔离的世界。页面想要系统能力，必须通过 preload 搭的桥，走 IPC 找主进程。
 
-## 先分清两个进程
+## 1. 先搞清楚谁是谁
 
-| 进程 | 干什么的 | 能做什么 |
-| --- | --- | --- |
-| **主进程 (Main)** | 应用大管家 | 读写文件、调系统 API、创建窗口、托盘、菜单 |
-| **渲染进程 (Renderer)** | 每个窗口一个，管页面 | DOM 操作、用户交互、发请求给主进程 |
+| 进程 | 运行环境 | 数量 | 负责什么 |
+| --- | --- | --- | --- |
+| **主进程 Main** | Node.js | 1 个 | 创建窗口、读写文件、系统 API、托盘、菜单、自动更新 |
+| **渲染进程 Renderer** | Chromium（浏览器） | 每个窗口 1 个 | 显示页面、处理用户交互 |
+| **preload** | 渲染进程里的隔离环境 | 每个窗口 1 个 | 在页面和主进程之间搭一座受控的桥 |
 
-**重点**：渲染进程跑在浏览器环境，不能直接碰 Node.js 和系统资源。想用？通过 IPC 让主进程帮忙。
+三个关键点：
 
-## 为什么需要 preload？
+- 渲染进程默认**没有** Node.js 能力（`nodeIntegration: false`）。
+- 页面 JS 和 preload 默认跑在**不同上下文**（`contextIsolation: true`），页面拿不到 preload 里的变量，只能拿到 `contextBridge` 主动暴露的东西。
+- 从 Electron 20 起，渲染进程默认开启 `sandbox`。沙箱里的 preload 只能 `require('electron')` 和少数内置模块，**不能**直接用 `fs`、`child_process`。
 
-如果直接在渲染进程里 `require('electron')` 用 `ipcRenderer`：
-
-1. **不安全**：网页里的恶意脚本也能调 IPC
-2. **Electron 默认禁止**：`contextIsolation: true`、`nodeIntegration: false`
-
-**解决方案**：用 preload 做中间人，只暴露你允许的方法：
+所以页面想读文件、拿系统信息，只有一条路：
 
 ```text
-渲染进程                    preload.js                    主进程
-    │                          │                            │
-    │  window.electronAPI.xxx  │                            │
-    │  ─────────────────────→  │  ipcRenderer.invoke()      │
-    │                          │  ────────────────────────→  │
-    │                          │  ←────────────────────────  │
-    │  ←─────────────────────  │                            │
+页面 JS  →  preload 暴露的 API  →  IPC  →  主进程干活  →  原路返回结果
 ```
 
-## 三种通信方式
+## 2. 为什么必须经过 preload
 
-### 1. invoke/handle —— 双向通信 ⭐ 最常用
-
-**场景**：渲染进程需要从主进程拿数据或执行操作，还要等结果回来。
-
-**例子**：读取文件、获取版本号、调用系统 API
-
-**主进程 main.js：**
+新手最容易写出的危险代码：
 
 ```js
-const { ipcMain } = require('electron')
-const fs = require('fs/promises')
-
-// 注册处理器，返回值就是渲染进程拿到的结果
-ipcMain.handle('read-file', async (_event, filePath) => {
-  try {
-    const content = await fs.readFile(filePath, 'utf-8')
-    return { success: true, data: content }
-  } catch (err) {
-    return { success: false, error: err.message }
-  }
-})
-
-ipcMain.handle('get-app-version', () => {
-  return app.getVersion()
-})
+// ❌ preload.js
+const { contextBridge, ipcRenderer } = require('electron')
+contextBridge.exposeInMainWorld('electron', ipcRenderer)
 ```
 
-**preload.js：**
+这等于把整个 IPC 层交给页面。只要页面里有一个 XSS（比如渲染了用户输入的富文本），攻击者就能：
+
+- 调用任意通道，比如 `invoke('file:read', 'C:/Users/you/.ssh/id_rsa')`
+- 触发你注册过的所有危险操作：删文件、起进程、打开外部链接
+
+通用包装器同样危险，比如 `send(channel, ...args)`、`on(channel, cb)`，因为 channel 由页面决定。
+
+正确做法是**最小权限**：一个能力包一层方法，通道名在 preload 里写死，参数在主进程再校验。
 
 ```js
+// ✅ preload.js
 const { contextBridge, ipcRenderer } = require('electron')
 
-contextBridge.exposeInMainWorld('electronAPI', {
-  readFile: (filePath) => ipcRenderer.invoke('read-file', filePath),
-  getAppVersion: () => ipcRenderer.invoke('get-app-version')
+contextBridge.exposeInMainWorld('api', {
+  readConfig: () => ipcRenderer.invoke('config:read'),
+  minimizeWindow: () => ipcRenderer.send('window:minimize')
 })
 ```
 
-**渲染进程（页面 JS）：**
+对应的数据流：
 
-```js
-// 像调普通函数一样，返回 Promise
-const result = await window.electronAPI.readFile('/path/to/file.txt')
-if (result.success) {
-  console.log(result.data)
-}
-
-const version = await window.electronAPI.getAppVersion()
+```text
+页面 JS   window.api.readConfig()
+   │  contextBridge（只暴露白名单方法）
+preload   ipcRenderer.invoke('config:read')
+   │  IPC
+主进程    ipcMain.handle('config:read', handler)
+   │
+   └──→ 读文件 / 调系统 API → 结果原路返回
 ```
 
-### 2. send/on —— 单向通信
+## 3. 三种通信模式
 
-**场景**：只管发，不等回复。适合日志、通知、触发操作。
+| 模式 | 页面侧 | 主进程侧 | 场景 |
+| --- | --- | --- | --- |
+| **请求-响应** | `invoke` | `handle` | 要结果：读文件、查版本、弹对话框 |
+| **单向通知** | `send` | `on` | 发完就算：日志、最小化、埋点 |
+| **主进程推送** | `on` | `webContents.send` | 进度、后台任务完成、系统事件 |
 
-**例子**：记录日志、窗口最小化
+### 3.1 invoke / handle：请求-响应 ⭐ 最常用
 
-**主进程 main.js：**
+**主进程**
 
 ```js
-ipcMain.on('log-message', (_event, level, message) => {
+// main.js
+const { app, ipcMain } = require('electron')
+const fs = require('node:fs/promises')
+
+ipcMain.handle('app:version', () => app.getVersion())
+
+ipcMain.handle('file:read', async (_event, filePath) => {
+  // 真实项目一定要校验路径，见第 7 节
+  return fs.readFile(filePath, 'utf-8')
+})
+```
+
+**preload**
+
+```js
+// preload.js
+const { contextBridge, ipcRenderer } = require('electron')
+
+contextBridge.exposeInMainWorld('api', {
+  getAppVersion: () => ipcRenderer.invoke('app:version'),
+  readFile: (filePath) => ipcRenderer.invoke('file:read', filePath)
+})
+```
+
+**页面**
+
+```js
+const version = await window.api.getAppVersion()
+const content = await window.api.readFile('C:/app/config.json')
+```
+
+要点：
+
+- `invoke` 一定返回 Promise；`handle` 的返回值（或 Promise 结果）就是 resolve 的值。
+- 同一个通道重复 `handle` 会直接抛错：`Attempted to register a second handler for ...`，需要先 `ipcMain.removeHandler(channel)`。
+- 没注册 handler 时，`invoke` 会 reject：`No handler registered for ...`。
+- 返回值必须能**结构化克隆**：普通对象、数组、字符串、数字、布尔、`Date`、`Map`、`Set`、`ArrayBuffer` 都行；函数、Promise、Symbol、DOM 节点不行。
+
+**错误怎么传？**
+
+handler 里 `throw`，页面侧的 `invoke` 会变成 rejected Promise，但**只有 message 能活着过去**，通常还会被加上前缀：
+
+```js
+// 主进程
+ipcMain.handle('user:save', async () => {
+  throw new Error('磁盘已满')
+})
+
+// 页面
+try {
+  await window.api.saveUser()
+} catch (err) {
+  console.log(err.message)
+  // Error invoking remote method 'user:save': Error: 磁盘已满
+}
+```
+
+想要错误码之类的结构化信息，别 throw，返回结果对象：
+
+```js
+ipcMain.handle('user:save', async (_event, data) => {
+  try {
+    await saveUser(data) // 你实际的保存逻辑
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, code: 'DISK_FULL', message: err.message }
+  }
+})
+```
+
+### 3.2 send / on：单向通知
+
+**场景**：发出去就不管了，不需要回复。
+
+**主进程**
+
+```js
+const { BrowserWindow, ipcMain } = require('electron')
+
+ipcMain.on('log:write', (_event, level, message) => {
   console.log(`[${level}] ${message}`)
 })
 
-ipcMain.on('window-minimize', (event) => {
+ipcMain.on('window:minimize', (event) => {
   BrowserWindow.fromWebContents(event.sender)?.minimize()
 })
 ```
 
-**preload.js：**
+**preload**
 
 ```js
-contextBridge.exposeInMainWorld('electronAPI', {
-  logMessage: (level, msg) => ipcRenderer.send('log-message', level, msg),
-  minimizeWindow: () => ipcRenderer.send('window-minimize')
+const { contextBridge, ipcRenderer } = require('electron')
+
+contextBridge.exposeInMainWorld('api', {
+  log: (level, message) => ipcRenderer.send('log:write', level, message),
+  minimize: () => ipcRenderer.send('window:minimize')
 })
 ```
 
-**渲染进程：**
+**页面**
 
 ```js
-window.electronAPI.logMessage('info', '用户点击了按钮')
-window.electronAPI.minimizeWindow()
+window.api.log('info', '用户点击了保存')
+window.api.minimize()
 ```
 
-### 3. 主进程主动推送
+要点：
 
-**场景**：主进程有新消息要告诉渲染进程。
+- `send` 没有返回值，主进程处理得对不对页面都不知道。需要反馈就用 `invoke`。
+- 主进程想顺手回一条，可以用 `event.reply('channel', data)`（仅限 `ipcMain.on` 的事件），页面侧用 `ipcRenderer.on` 接收。
+- 参数同样要能结构化克隆。
 
-**例子**：下载进度、系统通知、后台任务完成
+### 3.3 主进程 → 渲染进程：推送
 
-**主进程 main.js：**
+**场景**：主进程有进展要主动告诉页面，比如下载进度、后台任务完成、菜单点击。
+
+**主进程**
 
 ```js
-// 推送下载进度
-ipcMain.handle('start-download', async (event, url) => {
-  const win = BrowserWindow.fromWebContents(event.sender)
+const { ipcMain } = require('electron')
 
-  for (let i = 0; i <= 100; i += 10) {
-    await new Promise(r => setTimeout(r, 200))
-    win.webContents.send('download-progress', { percent: i })
+ipcMain.handle('download:start', async (event, url) => {
+  const sender = event.sender
+
+  for (let percent = 0; percent <= 100; percent += 10) {
+    await new Promise((r) => setTimeout(r, 100)) // 假装在下载
+    if (sender.isDestroyed()) break
+    sender.send('download:progress', { percent })
   }
 
-  return { success: true }
+  return { ok: true }
 })
 ```
 
-**preload.js：**
+也可以从窗口对象推：`win.webContents.send('download:progress', { percent })`。
+
+**preload**（重点：返回取消订阅函数）
 
 ```js
-contextBridge.exposeInMainWorld('electronAPI', {
-  startDownload: (url) => ipcRenderer.invoke('start-download', url),
+const { contextBridge, ipcRenderer } = require('electron')
+
+contextBridge.exposeInMainWorld('api', {
+  startDownload: (url) => ipcRenderer.invoke('download:start', url),
   onDownloadProgress: (callback) => {
-    ipcRenderer.on('download-progress', (_e, data) => callback(data))
+    const listener = (_event, data) => callback(data)
+    ipcRenderer.on('download:progress', listener)
+    return () => ipcRenderer.removeListener('download:progress', listener)
   }
 })
 ```
 
-**渲染进程：**
+**页面**
 
 ```js
-// 监听进度
-window.electronAPI.onDownloadProgress((data) => {
-  progressBar.style.width = `${data.percent}%`
+const off = window.api.onDownloadProgress(({ percent }) => {
+  progressBar.style.width = `${percent}%`
 })
 
-// 触发下载
-await window.electronAPI.startDownload('https://example.com/file.zip')
+await window.api.startDownload('https://example.com/file.zip')
+
+// 组件卸载 / 不再需要时
+off()
 ```
 
-## electron-vite 项目结构
+要点：
+
+- `send` 之前检查窗口是否已销毁（`isDestroyed()`），后台任务比窗口活得久时很容易踩到。
+- 监听器一定要能取消，见踩坑第 1 条。
+
+## 4. 最小可运行示例
+
+不用脚手架，几个文件就能跑。
+
+```text
+ipc-demo/
+├── package.json
+├── main.js
+├── preload.js
+├── index.html
+└── renderer.js
+```
+
+**package.json**（关键是 `main`）
+
+```json
+{
+  "name": "ipc-demo",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  }
+}
+```
+
+**main.js**
+
+```js
+const { app, BrowserWindow, ipcMain } = require('electron')
+const path = require('node:path')
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 900,
+    height: 600,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, // 默认就是 true，显式写出来更清楚
+      nodeIntegration: false, // 默认 false
+      sandbox: true
+    }
+  })
+
+  win.loadFile('index.html')
+}
+
+ipcMain.handle('greet', (_event, name) => `你好，${name}！`)
+
+app.whenReady().then(createWindow)
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})
+```
+
+**preload.js**
+
+```js
+const { contextBridge, ipcRenderer } = require('electron')
+
+contextBridge.exposeInMainWorld('api', {
+  greet: (name) => ipcRenderer.invoke('greet', name)
+})
+```
+
+**index.html**
+
+```html
+<!doctype html>
+<html lang="zh-CN">
+  <body>
+    <input id="name" value="Electron" />
+    <button id="btn">打招呼</button>
+    <p id="out"></p>
+    <script src="./renderer.js"></script>
+  </body>
+</html>
+```
+
+**renderer.js**
+
+```js
+document.getElementById('btn').addEventListener('click', async () => {
+  const name = document.getElementById('name').value
+  const message = await window.api.greet(name)
+  document.getElementById('out').textContent = message
+})
+```
+
+启动：
+
+```bash
+npm i -D electron
+npm start
+```
+
+## 5. electron-vite + TypeScript 项目
+
+目录结构：
 
 ```text
 src/
-├── main/          ← 主进程
-│   └── index.ts
-├── preload/       ← 预加载脚本
-│   └── index.ts
-└── renderer/      ← 渲染进程（Vue/React）
+├── main/index.ts        # 主进程
+├── preload/index.ts     # 预加载
+└── renderer/
     └── src/
+        ├── env.d.ts     # window 类型声明
+        └── App.vue
 ```
 
-**src/preload/index.ts：**
+**src/preload/index.ts**
 
 ```ts
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 
 const api = {
-  readFile: (path: string) => ipcRenderer.invoke('read-file', path),
-  onMessage: (callback: (data: any) => void) => {
-    ipcRenderer.on('message', (_e, data) => callback(data))
+  getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
+
+  readFile: (filePath: string): Promise<string> =>
+    ipcRenderer.invoke('file:read', filePath),
+
+  onDownloadProgress: (callback: (data: { percent: number }) => void) => {
+    const listener = (_event: IpcRendererEvent, data: { percent: number }) =>
+      callback(data)
+
+    ipcRenderer.on('download:progress', listener)
+    return () => ipcRenderer.removeListener('download:progress', listener)
   }
 }
 
-contextBridge.exposeInMainWorld('electronAPI', api)
+contextBridge.exposeInMainWorld('api', api)
 
-// 导出类型，给渲染进程用
-export type ElectronAPI = typeof api
+// 渲染进程直接复用这个类型
+export type Api = typeof api
 ```
 
-**src/main/index.ts：**
+**src/main/index.ts**
 
 ```ts
-import { ipcMain } from 'electron'
-import fs from 'fs/promises'
+import { app, ipcMain } from 'electron'
+import fs from 'node:fs/promises'
 
-ipcMain.handle('read-file', async (_event, filePath: string) => {
-  return await fs.readFile(filePath, 'utf-8')
+ipcMain.handle('app:version', () => app.getVersion())
+
+ipcMain.handle('file:read', async (_event, filePath: string) => {
+  // 真实项目记得校验路径，见第 7 节
+  return fs.readFile(filePath, 'utf-8')
 })
 ```
 
-**Vue/React 组件中使用：**
+**src/renderer/src/env.d.ts**
 
 ```ts
-// 声明类型，让 TS 有提示
+import type { Api } from '../../preload'
+
 declare global {
   interface Window {
-    electronAPI: ElectronAPI
+    api: Api
   }
 }
 
-// 使用
-const content = await window.electronAPI.readFile('./config.json')
-window.electronAPI.onMessage((data) => {
-  console.log('收到主进程消息:', data)
-})
+export {}
 ```
 
-## 踩坑记录 ⚠️
+**App.vue**
 
-### 1. 监听器要清理
+```vue
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref } from 'vue'
 
-`ipcRenderer.on` 注册的监听器，组件销毁时要移除，不然内存泄漏：
+const version = ref('')
+const progress = ref(0)
+let offProgress: (() => void) | undefined
 
-```js
-// preload 暴露清理方法
-contextBridge.exposeInMainWorld('electronAPI', {
-  onProgress: (callback) => {
-    ipcRenderer.on('progress', (_e, data) => callback(data))
-  },
-  removeProgressListener: () => {
-    ipcRenderer.removeAllListeners('progress')
-  }
+onMounted(async () => {
+  version.value = await window.api.getAppVersion()
+  offProgress = window.api.onDownloadProgress(({ percent }) => {
+    progress.value = percent
+  })
 })
+
+onUnmounted(() => offProgress?.())
+</script>
+
+<template>
+  <p>Electron {{ version }}</p>
+  <progress :value="progress" max="100" />
+</template>
 ```
 
+小提示：
+
+- `export type Api = typeof api` 让渲染进程复用 preload 的类型，改通道不用两处同步。
+- 类型声明放 `env.d.ts` 一次搞定，别在每个组件里 `declare global`。
+- 想要更精确的 `invoke` 返回类型，可以显式标注，或抽一个 `src/shared/ipc.ts` 统一定义通道名和参数类型。
+- 沙箱模式下 preload 不能 `require('fs')`，文件操作放主进程。
+
+## 6. 踩坑记录 ⚠️
+
+### 1. 监听器泄漏：on 了就要能 off
+
+`ipcRenderer.on` 注册的监听器不会自己消失。组件挂载/卸载多次，回调就叠好几层，轻则重复执行，重则内存泄漏。
+
 ```js
-// Vue 组件中
+// ❌ 只能全清，会把别的组件的监听器也干掉
+onProgress: (cb) => ipcRenderer.on('progress', (_e, d) => cb(d)),
+removeProgressListener: () => ipcRenderer.removeAllListeners('progress')
+
+// ✅ 每次订阅返回自己的取消函数
+onProgress: (cb) => {
+  const listener = (_e, d) => cb(d)
+  ipcRenderer.on('progress', listener)
+  return () => ipcRenderer.removeListener('progress', listener)
+}
+```
+
+Vue 里：
+
+```vue
+<script setup lang="ts">
+import { onMounted, onUnmounted } from 'vue'
+
+let off: (() => void) | undefined
+
 onMounted(() => {
-  window.electronAPI.onProgress(updateUI)
+  off = window.api.onProgress(updateUI)
 })
-onUnmounted(() => {
-  window.electronAPI.removeProgressListener()
-})
+
+onUnmounted(() => off?.())
+</script>
 ```
 
-### 2. 别暴露整个 ipcRenderer
+### 2. 别用 sendSync
+
+`ipcRenderer.sendSync` 会同步阻塞渲染进程，主进程不回，整个页面都卡住，连动画都停。用 `invoke` + `await` 代替。
 
 ```js
-// ❌ 危险！渲染进程可以调任何 IPC 通道
-contextBridge.exposeInMainWorld('electronAPI', ipcRenderer)
+// ❌
+const result = ipcRenderer.sendSync('get-data')
 
-// ✅ 只暴露需要的方法
-contextBridge.exposeInMainWorld('electronAPI', {
-  specificMethod: (args) => ipcRenderer.invoke('specific-channel', args)
-})
+// ✅
+const result = await ipcRenderer.invoke('get-data')
 ```
 
-### 3. 别用 sendSync
+### 3. handle 重复注册
 
-`ipcRenderer.sendSync()` 会阻塞整个渲染进程，页面卡死。永远用 `invoke` 代替。
-
-### 4. handle 的错误处理
-
-`ipcMain.handle` 里 throw 的错误，会在 `ipcRenderer.invoke` 那边变成 rejected Promise：
+热更新或多次初始化时，同一个通道第二次 `handle` 会抛错。注册前先移除：
 
 ```js
-// 主进程
-ipcMain.handle('risky-operation', async () => {
-  if (Math.random() > 0.5) {
-    throw new Error('操作失败')
-  }
-  return '成功'
-})
+ipcMain.removeHandler('file:read')
+ipcMain.handle('file:read', handler)
+```
 
-// 渲染进程
-try {
-  const result = await window.electronAPI.riskyOperation()
-} catch (err) {
-  console.error('操作失败:', err.message)
+### 4. 窗口关了还 send
+
+后台任务比窗口活得久时，往已销毁的 webContents 发消息会报错：
+
+```js
+if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+  win.webContents.send('task:done', result)
 }
 ```
 
-## 速查表
+### 5. 传了不能克隆的数据
 
-| 我想干什么 | 渲染进程 | 主进程 | 要等结果吗 |
+```js
+// ❌ 函数、DOM 节点、Promise 都过不去
+ipcRenderer.send('save', () => console.log('done'))
+ipcRenderer.send('save', document.querySelector('#app'))
+
+// ✅ 只传可结构化克隆的数据
+ipcRenderer.send('save', { content: input.value })
+```
+
+### 6. 渲染进程之间不能直接通信
+
+两个窗口想聊天，必须经过主进程中转：A 发给主进程，主进程再 `webContents.send` 给 B。数据量大或高频时，可以考虑 `MessageChannelMain` 建专用通道，而不是一直走 IPC。
+
+## 7. 安全清单
+
+Electron 的安全边界在**主进程**，不是 preload。preload 只是把门做窄，主进程还得自己验来源、验参数。
+
+```js
+const { app, ipcMain } = require('electron')
+const path = require('node:path')
+const fs = require('node:fs/promises')
+
+// 只允许读 userData 目录下的文件
+const ALLOWED_DIR = path.join(app.getPath('userData'), 'files')
+
+ipcMain.handle('file:read', async (event, filePath) => {
+  // 1. 校验来源：只接受你自己的页面
+  const url = event.senderFrame?.url ?? ''
+  if (!url.startsWith('file://') && !url.startsWith('http://localhost:5173')) {
+    throw new Error('拒绝来自未知页面的调用')
+  }
+
+  // 2. 校验参数：别信渲染进程传来的路径
+  const target = path.resolve(ALLOWED_DIR, filePath)
+  const relative = path.relative(ALLOWED_DIR, target)
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error('越界访问')
+  }
+
+  return fs.readFile(target, 'utf-8')
+})
+```
+
+- `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true` 不要关。
+- preload 只暴露白名单方法，别暴露 `ipcRenderer`，也别暴露通用的 `send(channel)` / `on(channel)`。
+- 主进程对每个 `handle` 都做参数校验，涉及路径、URL、命令的尤其要小心。
+- 不要加载不可信的远程页面；外部链接交给 `shell.openExternal` 前先校验协议（只允许 https）。
+- 配置 CSP，减少 XSS 入口。
+
+## 8. 速查表
+
+| 我想干什么 | 页面 | preload | 主进程 |
 | --- | --- | --- | --- |
-| 拿数据/执行操作 | `invoke(channel, args)` | `handle(channel, handler)` | ✅ 等 |
-| 发通知/触发操作 | `send(channel, args)` | `on(channel, handler)` | ❌ 不等 |
-| 主进程推消息过来 | `on(channel, callback)` | `webContents.send(channel, data)` | - |
+| 要结果 | `await api.xxx()` | `invoke(ch, args)` | `handle(ch, fn)` |
+| 发完就算 | `api.xxx()` | `send(ch, args)` | `on(ch, fn)` |
+| 接收主进程推送 | `api.onXxx(cb)` | `on(ch, listener)` | `webContents.send(ch, data)` |
+| 回一条消息 | `api.onXxx(cb)` | `on(ch, listener)` | `event.reply(ch, data)` |
+
+> `event.reply` 只存在于 `ipcMain.on` 的事件里；`handle` 里想主动发消息用 `event.sender.send`。
+
+通道命名建议带模块前缀，方便全局搜索：`file:read`、`download:start`、`download:progress`、`window:minimize`。
 
 ## 记忆口诀
 
-1. **双向通信用 invoke/handle**：渲染进程要拿数据，主进程处理后返回
-2. **单向发信用 send/on**：只管发，不等回复
-3. **主进程反向推用 webContents.send**：主进程主动通知渲染进程
-4. **安全第一用 preload**：别暴露整个 ipcRenderer，只暴露需要的方法
+1. **要结果用 invoke/handle**，一呼一应，返回 Promise。
+2. **发完就算用 send/on**，不关心结果。
+3. **主进程找页面用 webContents.send**，页面用 on 接。
+4. **一切经过 preload**，只暴露白名单方法。
+5. **on 了就要 off**，订阅返回取消函数。
+6. **主进程不信任渲染进程**，来源和参数都要校验。
 
 ## 参考
 
 - [Electron 官方 IPC 文档](https://www.electronjs.org/zh/docs/latest/tutorial/ipc)
+- [contextBridge](https://www.electronjs.org/zh/docs/latest/api/context-bridge)
+- [Electron 安全检查清单](https://www.electronjs.org/zh/docs/latest/tutorial/security)

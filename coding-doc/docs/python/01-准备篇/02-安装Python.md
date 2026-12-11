@@ -5,7 +5,7 @@
 ## Windows 安装步骤
 
 1. 打开官网下载页：<https://www.python.org/downloads/>
-2. 点击黄色的 **Download Python 3.x.x** 按钮（版本号是多少都可以，只要是 3 开头）。
+2. 点击黄色的 **Download Python 3.x.x** 按钮（建议 3.10 或更新版本；后面的 f-string 至少要 3.6，旧版本还可能缺少教程里提到的报错提示）。
 3. 双击下载好的安装包，**重点来了**：
    - ⚠️ 在第一个界面**务必勾选底部的 `Add python.exe to PATH`**（把 Python 加入环境变量）。新手 90% 的安装问题都出在没勾这个。
    - 然后点 **Install Now**。
@@ -22,7 +22,7 @@ python --version
 
 如果显示类似 `Python 3.12.4` 的版本号，恭喜你，安装成功！
 
-> ❓ **如果提示"python 不是内部或外部命令"**：说明第 3 步没勾选 Add to PATH。最简单的解决办法：卸载 Python，重新安装一遍，这次记得勾选。
+> ❓ **如果提示"python 不是内部或外部命令"**：说明第 3 步没勾选 Add to PATH。不用急着重装：重新运行安装包，选 **Modify**，勾选 `Add Python to PATH` 就行。也可以先试试 `py --version`（Python 启动器）。如果输入 `python` 弹出的是微软商店，也是同一个原因。
 
 ## macOS 安装步骤
 
