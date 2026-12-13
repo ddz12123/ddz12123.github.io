@@ -27,7 +27,7 @@ user.ID             // 自增主键已经回填进来了，比如 1
 
 - **必须传指针** `Create(&user)`：传值的话 GORM 拿不到地址，自增 ID 没法回填
 - `CreatedAt`/`UpdatedAt` **不用手动赋值**，GORM 自动填当前时间
-- 零值字段（没赋值的）不会出现在 INSERT 里，走数据库的默认值
+- **带 `default` 标签的字段**取零值时不会出现在 INSERT 里、走数据库默认值（本章 `Status` 就标了 `default:1`）；**没有 default 标签的字段零值照样会写进 INSERT**，这点千万别记混
 
 ## 二、批量插入
 
@@ -65,7 +65,7 @@ db.DB.Select("Username", "Password").Create(&user)
 db.DB.Omit("Nickname").Create(&user)
 ```
 
-什么时候需要？"想把某个字段**显式写成零值**"的时候。比如默认值是 1 的 `status`，你偏要存 0——默认情况下零值不会进 INSERT，用 `Select("Username", "Status")` 指定了就能写进去。
+什么时候需要？"想把某个字段**显式写成零值**"的时候。比如标了 `default:1` 的 `status`，你偏要存 0——带 default 标签的字段取零值时默认不会进 INSERT，用 `Select("Username", "Status")` 显式指定了就能写进去。
 
 ## 四、Upsert：存在则更新
 
@@ -100,7 +100,7 @@ db.DB.Clauses(clause.OnConflict{
 | 现象 | 原因 | 解决 |
 |------|------|------|
 | `user.ID` 插入后还是 0 | 传了值 `Create(user)` 而不是指针 | 一律 `Create(&user)` |
-| 想存的 0/"" 没存进去，库里是默认值 | 零值字段不进 INSERT | `Select` 显式指定字段 |
+| 带 default 标签的字段（如 Status）想存 0 没存进去，库里是默认值 | 该字段取零值时被省略、走了库默认值 | 用 `Select` 显式指定该字段（无 default 标签的字段零值本来就会写库） |
 | 报 `Error 1062: Duplicate entry` | 唯一索引列撞了 | 用 Upsert，或插入前先查重 |
 | 每条一循环 `Create`，导入特别慢 | 循环里逐条 INSERT，网络往返 N 次 | 改传切片一次批量 |
 
@@ -110,7 +110,7 @@ db.DB.Clauses(clause.OnConflict{
 
 1. 批量插入 3 个用户，插入后打印每个人的 ID 和 `RowsAffected`。
 2. 把 `zhangsan` 的昵称改成"张三丰"——用 Upsert 实现：用户名相同就更新昵称，不存在就新建。
-3. `status` 字段在数据库默认值是 1 的前提下，插入一个 `Status: 0` 的用户，让 0 **真的存进库**。
+3. `status` 字段在 7.1 已标 `default:1`、数据库默认值是 1 的前提下，插入一个 `Status: 0` 的用户，让 0 **真的存进库**。
 
 <details>
 <summary>点击查看答案</summary>
@@ -126,7 +126,7 @@ users := []model.User{
 result := db.DB.Create(&users)
 fmt.Println(result.RowsAffected) // 3
 for _, u := range users {
-    fmt.Println(u.ID) // 1 2 3（已回填）
+    fmt.Println(u.ID) // 依次是三个新 ID（具体数值取决于表里已有多少行，例如空表时是 1 2 3）
 }
 ```
 

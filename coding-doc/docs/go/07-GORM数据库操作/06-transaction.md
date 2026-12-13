@@ -13,6 +13,8 @@
 
 ## 二、闭包事务（推荐写法）
 
+> 说明：下面的 `Association("Roles")` 用到 User 的 Roles 关联字段，它在 7.7 才正式声明；这里先知道“给用户挂角色”这个场景即可，7.6 只讲事务写法。
+
 ```go
 err := db.DB.Transaction(func(tx *gorm.DB) error {
     if err := tx.Create(&user).Error; err != nil { // 注意：用 tx，不是 DB
@@ -40,7 +42,8 @@ if err != nil {
 tx := db.DB.Begin()
 defer func() {
     if r := recover(); r != nil {
-        tx.Rollback() // panic 时也要回滚
+        tx.Rollback() // panic 时回滚，并务必重新抛出
+        panic(r)      // 只回滚不重新抛出的话，这次 panic 被吞掉、外层可能误以为已成功（大坑）；GORM 闭包事务则在 panic 时回滚后继续向上抛出
     }
 }()
 
@@ -104,7 +107,7 @@ db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
 
 ## 练习
 
-1. 实现"注册用户"函数 `Register(username, password string) error`：在同一个事务里创建用户，并给用户关联名为 `member` 的默认角色（角色不存在就先创建）。任何一步失败整体回滚。
+1. 实现"注册用户"函数 `Register(username, hashedPassword string) error`：在同一个事务里创建用户，并给用户关联名为 `member` 的默认角色（角色不存在就先创建）。任何一步失败整体回滚。注意：`User.Password` 存的是**加密后的密码**（7.2 讲过），所以第二个参数传哈希值——调用方先用 bcrypt 之类算法哈希好再传进来，本函数只负责存，别把明文密码直接写进库。
 2. 思考题：下面的代码错在哪？
 
     ```go
@@ -121,9 +124,9 @@ db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
 **1.**
 
 ```go
-func Register(username, password string) error {
+func Register(username, hashedPassword string) error { // hashedPassword 是调用方哈希过的密码，不是明文
     return db.DB.Transaction(func(tx *gorm.DB) error {
-        user := model.User{Username: username, Password: password, Status: 1}
+        user := model.User{Username: username, Password: hashedPassword, Status: 1}
         if err := tx.Create(&user).Error; err != nil {
             return err
         }

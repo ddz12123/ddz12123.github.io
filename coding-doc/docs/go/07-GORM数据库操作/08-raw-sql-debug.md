@@ -46,7 +46,7 @@ result.RowsAffected // 0
 | `gorm.ErrRecordNotFound` | First/Take/Last 没查到 |
 | `gorm.ErrMissingWhereClause` | 不带条件的全局 Update/Delete（安全保护） |
 | `gorm.ErrDuplicatedKey` | 唯一键冲突（需全局配置 `TranslateError: true` 才翻译成这个错误） |
-| `gorm.ErrInvalidData` | `Scan` 的目标类型不匹配 |
+| `gorm.ErrInvalidData` | dest 不是指针/结构体/切片等 GORM 支持的类型（官方文案为 unsupported data） |
 
 ## 三、Hooks：模型生命周期钩子
 
@@ -100,7 +100,7 @@ db.DB.Scopes(Enabled, Paginate(1, 10)).Find(&users)
 
 ```go
 db.DB.Debug().Where("status = ?", 1).Find(&users)
-// 控制台输出 SQL 模板、参数和耗时，慢于阈值还会标红
+// 控制台输出 SQL 模板、参数和耗时（开启彩色终端时慢查询会标红；默认 Info 级别本来就打印每条 SQL）
 ```
 
 ### 2. DryRun：只生成不执行
@@ -109,7 +109,7 @@ db.DB.Debug().Where("status = ?", 1).Find(&users)
 stmt := db.DB.Session(&gorm.Session{DryRun: true}).
     Where("status = ?", 1).Find(&users)
 
-fmt.Println(stmt.Statement.SQL.String()) // SELECT * FROM `users` WHERE status = ?
+fmt.Println(stmt.Statement.SQL.String()) // SELECT * FROM `users` WHERE status = ? AND `users`.`deleted_at` IS NULL（软删除条件自动生成）
 fmt.Println(stmt.Statement.Vars)         // [1]
 ```
 
@@ -179,7 +179,7 @@ DB.Debug(); DB.Session(&gorm.Session{DryRun: true}); DB.ToSQL(fn)
 | `Raw` 查出了"已删除"的数据 | 原生 SQL 不自动加 `deleted_at IS NULL` | SQL 里手动写软删条件 |
 | 钩子没执行 | 方法定义在值接收者上或名字拼错 | 指针接收者 `func (u *User) BeforeCreate(tx *gorm.DB) error` |
 | 全表被更新了，没报错 | 用了 `AllowGlobalUpdate` | 生产环境别开这个开关 |
-| 生产环境满屏 SQL 日志 | 默认 logger 打印所有慢 SQL | 全局配置 `logger.Default.LogMode(logger.Warn)` |
+| 生产环境满屏 SQL 日志 | 默认日志级别（Info）会打印每条 SQL，慢 SQL 还会额外警告 | 全局配置 `logger.Default.LogMode(logger.Warn)` 只留警告及以上 |
 
 ---
 
@@ -230,7 +230,7 @@ func (u *User) BeforeCreate(tx *gorm.DB) error {
 ```go
 stmt := db.DB.Session(&gorm.Session{DryRun: true}).
     Where("status = ? AND id > ?", 1, 100).Find(&users)
-fmt.Println(stmt.Statement.SQL.String()) // SELECT * FROM `users` WHERE status = ? AND id > ?
+fmt.Println(stmt.Statement.SQL.String()) // SELECT * FROM `users` WHERE status = ? AND id > ? AND `users`.`deleted_at` IS NULL（软删除条件自动生成）
 fmt.Println(stmt.Statement.Vars)         // [1 100]
 ```
 

@@ -34,8 +34,9 @@ brew install go
 **Linux**
 
 ```bash
-# 下载并解压到 /usr/local（版本号换成最新的）
+# 先把压缩包下载好（版本号换成最新的），确认下载成功后再删旧版解压，顺序别反（下载失败时旧版还在）
 wget https://go.dev/dl/go1.22.5.linux-amd64.tar.gz
+ls -lh go*.tar.gz    # 能列出压缩包才算下载成功
 sudo rm -rf /usr/local/go
 sudo tar -C /usr/local -xzf go1.22.5.linux-amd64.tar.gz
 
@@ -96,7 +97,7 @@ go env GOPATH
 └── bin/        ← go install 安装的命令行工具放这
 ```
 
-⚠️ **辨别老教程的标志**：2016 年以前的 Go 要求把自己的代码放进 `GOPATH/src` 目录才能编译，还要配置 `GO111MODULE`。
+⚠️ **辨别老教程的标志**：2016 年以前（Go Modules 出现之前）的 Go 要求把自己的代码放进 `GOPATH/src` 目录才能编译；后来模块过渡期（Go 1.11~1.12 刚推出 Modules 时）曾用 `GO111MODULE` 开关在老模式与模块模式间切换。看到要求把代码放进 GOPATH/src 的教程，就是老教程了。
 
 现代 Go（1.16+）用 **Go Modules** 管理项目：代码想放哪就放哪，每个项目靠一个 `go.mod` 文件记录依赖（1.4 节细讲）。看到"把代码放到 GOPATH/src""配置 GO111MODULE"的教程，直接跳过。
 
@@ -197,7 +198,7 @@ go env GOPROXY    # https://goproxy.cn,direct（国内用户）
 go env GOPATH     # 如 C:\Users\你的用户名\go 或 ~/go
 ```
 
-**2.** 不适用。2016 年以前才要求代码放在 `GOPATH/src` 并配置 `GO111MODULE`；现代 Go（1.16+）默认用 Modules，项目放在任意目录，靠项目内的 `go.mod` 记录依赖。有这套要求的教程已经过时。
+**2.** 不适用。2016 年以前的老模式才要求代码放在 `GOPATH/src`（`GO111MODULE` 是后来模块过渡期的开关）；现代 Go（1.16+）默认用 Modules，项目放在任意目录，靠项目内的 `go.mod` 记录依赖。有这套要求的教程已经过时。
 
 **3.**
 

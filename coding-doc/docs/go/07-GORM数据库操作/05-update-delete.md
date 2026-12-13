@@ -53,6 +53,8 @@ db.DB.Model(&role).Select("Sort", "Description").Updates(model.Role{Sort: 0, Des
 
 ## 三、让数据库算：gorm.Expr
 
+> 前提：`login_count`、`last_login_at` 两列已在 7.1 的 User 模型中定义并建好（若你的模型还没有，先补字段并重跑 AutoMigrate，否则报 unknown column）。
+
 "登录次数 +1"如果先查再写，两个请求同时来就会丢一次计数。让数据库自己算，天然原子：
 
 ```go
@@ -97,7 +99,7 @@ db.DB.Delete(&user)
 // ↑ 不是 DELETE 语句！只是往 deleted_at 里填了个时间
 ```
 
-之后所有查询会**自动**带上 `deleted_at IS NULL`，已"删"的数据像不存在一样：
+之后通过模型 dest 的常规查询（First/Find/Count 等）会**自动**带上 `deleted_at IS NULL`（例外：`Raw`/`Exec` 原生 SQL 不自动加条件，见 7.8），已"删"的数据像不存在一样：
 
 ```go
 db.DB.First(&user, 10)            // ErrRecordNotFound：自动过滤已软删数据

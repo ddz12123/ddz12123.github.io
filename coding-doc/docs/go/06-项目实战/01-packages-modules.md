@@ -13,9 +13,9 @@
 
 记法：**包是文件夹里的代码，模块是整个项目**——一个项目里装着很多文件夹。
 
-## 二、package 声明：每个 Go 文件的第一行
+## 二、package 声明：每个 Go 文件的首个声明
 
-每个 Go 文件的第一行都是 package 声明。拆开看：
+每个 Go 文件必须先声明自己属于哪个包，`package` 子句是文件里的首个声明（前面可以有版权注释、构建标签这类内容）。拆开看：
 
 ```
 package main
@@ -54,7 +54,7 @@ func main() {
 }
 ```
 
-> ⚠️ 多文件项目必须用 `go run .` 运行。`go run main.go` 只编译 main.go 一个文件，同包的 helper.go 不参与编译，报 `undefined: greet`。
+> ⚠️ 多文件项目统一用 `go run .` 运行。`go run main.go` 只编译 main.go 一个文件，同包的 helper.go 不参与编译，报 `undefined: greet`。（把所有 .go 文件全列出来如 `go run main.go helper.go` 其实也能跑，只是文件一多容易漏文件，`go run .` 就是为了省这件事。）
 >
 > `go run .` 怎么读：**编译并运行当前目录的整个包**——`.` 代表当前目录。
 
@@ -80,6 +80,8 @@ import "myapp/calc"
 | `"github.com/fatih/color"` | 第三方包 |
 | `myAlias "myapp/verylongname"` | 起别名，之后用 `myAlias.` 调用 |
 | `_ "github.com/lib/pq"` | 匿名导入：只执行包的初始化，不直接使用（数据库驱动常见） |
+
+> ⚠️ 下面这段**仅示意分组写法**：里面的导入（如 `myapp/verylongname` 目录、`github.com/lib/pq` 驱动）本节并未真正创建或下载，整段粘贴必然报“未使用/找不到模块”。真要运行只保留你实际用到的导入。
 
 ```go
 import (
@@ -155,12 +157,12 @@ myapp/
 └── b/b.go    import "myapp/a"
 ```
 
-`go build ./...` 的报错原文：
+`go build ./...` 的报错节选（Go 1.27.3 实测，格式随版本略有差异）：
 
 ```text
 package myapp/a
-        imports myapp/b
-        imports myapp/a: import cycle not allowed
+	imports myapp/b from a.go
+	imports myapp/a from b.go: import cycle not allowed
 ```
 
 ## 五、go mod：模块与依赖的命令行工具
@@ -188,7 +190,7 @@ go get github.com/xxx/yyy
 | 命令 | 作用 |
 |------|------|
 | `go get github.com/xxx/yyy` | 添加/更新一个依赖 |
-| `go get github.com/xxx/yyy@v1.2.3` | 安装指定版本 |
+| `go get github.com/xxx/yyy@v1.2.3` | 把依赖锁定/更新到指定版本（给项目加依赖用 `go get`；装可执行命令用 `go install 包名@版本`） |
 | `go mod tidy` | 同步依赖（多退少补），提交代码前跑一次 |
 | `go list -m all` | 列出所有依赖 |
 
@@ -274,11 +276,11 @@ myapp/
 myapp/
 ├── go.mod
 ├── cmd/myapp/main.go     程序入口
-├── internal/...          私有包（其他项目无法导入 internal 下的包）
+├── internal/...          私有包（只有该 internal 父目录之下的代码能导入）
 └── pkg/...               愿意给外部复用的包
 ```
 
-> `internal/` 是 Go 工具链特殊对待的目录名：里面的包只有本模块能导入，天然的"项目私有"。
+> `internal/` 是 Go 工具链特殊对待的目录名：**只有位于该 internal 父目录之下的代码能导入**。放在项目根目录时就等于只有本模块能用；但 `myapp/foo/internal/bar` 就只有 `myapp/foo` 之下的包能导入，连同模块的 `myapp/other` 导入也会报 `use of internal package myapp/foo/internal/bar not allowed`。
 
 ---
 
@@ -305,7 +307,7 @@ myapp/
 
 **1.** 目录 `shapes/geometry/geometry.go`（`package geometry`），导出 `RectArea` 和 `CircleArea`；main.go 里 `import "shapes/geometry"` 后 `fmt.Println(geometry.RectArea(3, 4), geometry.CircleArea(1))`（使用 `go run .` 运行）。公式：矩形 `w*h`，圆 `math.Pi * r * r`。
 
-**2.** 在 geometry 包里写 `func helper() {}`，main.go 调用 `geometry.helper()`，真实报错：
+**2.** 在 geometry 包里写 `func helper() {}`，main.go 调用 `geometry.helper()`，真实报错（行列号随你 main.go 的具体写法而变，核心信息是 `undefined: geometry.helper`）：
 
 ```text
 ./main.go:10:26: undefined: geometry.helper

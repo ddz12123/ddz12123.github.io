@@ -48,11 +48,11 @@ db.DB.Where("nickname IS NULL")
 db.DB.Where(&model.User{Username: "admin", Status: 1})
 // WHERE username = 'admin' AND status = 1
 
-db.DB.Where(&model.User{Username: "admin", Sort: 0})
-// WHERE username = 'admin' —— Sort = 0 是零值，被丢了！⚠️
+db.DB.Where(&model.User{Username: "admin", Status: 0})
+// WHERE username = 'admin' —— Status = 0 是零值，被丢了！⚠️
 
-db.DB.Where(map[string]interface{}{"username": "admin", "sort": 0})
-// WHERE username = 'admin' AND sort = 0 —— map 保留零值
+db.DB.Where(map[string]interface{}{"username": "admin", "status": 0})
+// WHERE username = 'admin' AND status = 0 —— map 保留零值
 ```
 
 结论一句话：**条件里可能出现零值（0、""、false）时，用字符串或 map，不要用 struct**。
@@ -128,11 +128,11 @@ db.DB.Assign(model.User{Status: 2}).FirstOrCreate(&user, model.User{Username: "x
 条件方法会**累积**在同一个 `*gorm.DB` 上。复用一个变量反复执行，条件越叠越多：
 
 ```go
-q := db.DB.Where("status = ?", 1)
+q := db.DB.Model(&model.User{}).Where("status = ?", 1)
 
 q.Count(&n)                        // WHERE status = 1 ✓
 q.Where("id > ?", 10).Count(&m)    // WHERE status = 1 AND id > 10 ✓（动态拼接就该这样）
-q.Limit(10).Find(&users)           // WHERE status = 1 AND id > 10 LIMIT 10 —— Limit 残留了！
+q.Limit(10).Find(&users)           // WHERE status = 1 AND id > 10 LIMIT 10 —— 注意 id > 10 是上一行累积进来的条件（这正是本节的坑），LIMIT 10 是本行新加的
 ```
 
 两种正确姿势：
@@ -147,7 +147,7 @@ query.Count(&total)
 query.Order("id DESC").Find(&users) // Count 和 Find 共用这轮条件，正是想要的
 
 // 姿势二：同一个变量要反复独立执行——用 Session 开会话，每次执行后条件自动重置
-q := db.DB.Where("status = ?", 1).Session(&gorm.Session{})
+q := db.DB.Model(&model.User{}).Where("status = ?", 1).Session(&gorm.Session{})
 q.Count(&n) // WHERE status = 1
 q.Count(&m) // WHERE status = 1（不会累积）
 ```

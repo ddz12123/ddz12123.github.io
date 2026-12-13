@@ -2,7 +2,7 @@
 
 > 本节目标：掌握 Go 的错误处理哲学与惯用写法，分清 error 和 panic 的适用场景。
 
-2.5 的除法函数、3.2 的取款示例都已多次用到 `if err != nil`，但一直是"照着模板抄"。本节把 error 讲清楚：它是什么、怎么造、怎么传、什么时候用它的"暴躁兄弟" panic。
+2.5 的除法函数、4.1 的取款示例都已多次用到 `if err != nil`，但一直是"照着模板抄"。本节把 error 讲清楚：它是什么、怎么造、怎么传、什么时候用它的"暴躁兄弟" panic。
 
 ## 一、Go 的错误处理哲学：没有 try/catch
 
@@ -66,6 +66,7 @@ func main() {
 
 ```
 打开失败： open 不存在的文件.txt: The system cannot find the file specified.
+（后半句是 Windows 的系统文案，其他操作系统文案不同，含义一样。）
 ```
 
 固定节奏一句话：**调用 → 判 err → 出错就提前 return → 主流程继续往下**。
@@ -88,7 +89,7 @@ type error interface {
 
 **任何有 `Error() string` 方法的类型，都能当错误用。** 这解释了两件事：
 
-- 为什么 `err != nil` 能判断"有没有错"：接口零值是 nil，没出错时函数返回 nil
+- 为什么 `err != nil` 能判断"有没有错"：函数直接返回 nil 时，接口才是真 nil。注意 typed nil 陷阱：一个 `*MyError` 变量为 nil 又被当 error 返回时，`err != nil` 会是 true，别把这种“装了 nil 的接口”当成无错误（详见 4.2）
 - 为什么 `fmt.Println(err)` 能打出错误信息：fmt 调用了它的 `Error()` 方法
 
 ## 四、创建错误：errors.New 与 fmt.Errorf
@@ -168,7 +169,7 @@ if errors.Is(err, os.ErrNotExist) {      // 顺着链一层层比对
 }
 ```
 
-- `%w` 和 `%v` 打印出来一模一样，区别在暗处：`%w` 把原错误**完整包进新错误**（链不断），`%v` 只拷贝文字（链断了）
+- 非 nil error 时，`%w` 和 `%v` 打印出来的文本相同（nil 时不同：`%w` 会打印 `%!w(<nil>)`），区别在暗处：`%w` 把原错误**完整包进新错误**（链不断），`%v` 只拷贝文字（链断了）
 - ⚠️ 用 `==` 比较包装过的错误永远是 false——`==` 比的是最外层，而外层是 `fmt.Errorf` 新造的。**判断"是不是某个错误"，一律用 `errors.Is`，不用 `==`**
 
 ## 六、panic：程序崩溃
@@ -180,7 +181,7 @@ error 对应"预料之中的失败"；还有一类是"程序写错了"，这时 
 | 下标越界 `s[100]` | 3.1 |
 | 向 nil map 写入 | 3.2 的头号坑 |
 | 解引用 nil 指针 | 3.4 的第一大运行时错误 |
-| 整数除以 0 | |
+| 整数除以 0（**变量**为 0 时；常量 `1/0` 是编译错误，不算 panic） | |
 | 不带 ok 的类型断言失败 | 4.2 |
 
 也可以主动触发：
@@ -202,13 +203,13 @@ if dbURL == "" {
 
 ## 七、recover：捕获 panic（了解即可）
 
-`recover` 配合 defer 可以接住 panic。原理是 2.5 的 defer 规则：panic 发生时 defer 依然会执行，`recover()` 在 defer 里被调用就能拦截崩溃。
+`recover` 配合 defer 可以接住 panic。原理是 2.5 的 defer 规则：panic 发生时 defer 依然会执行。但关键条件是：`recover` 必须由 **deferred 函数直接调用**——如果 defer 里再调一个 helper 函数、由 helper 调用 `recover()`，helper 拿到的是 nil，panic 会继续往上抛、拦不住。
 
 ```
 r := recover()
      ↑
      接住正在发生的 panic，返回 panic 携带的值
-     只在 defer 里的调用有效；平时调用永远返回 nil
+     必须由 deferred 函数直接调用才有效（在 defer 里再绕一层 helper 函数就无效）；平时调用永远返回 nil
 ```
 
 ```go
@@ -268,7 +269,7 @@ func process() error {
 
 | 现象 | 原因 | 解决 |
 |------|------|------|
-| `err.Error is not a type` | 把 `err.Error()` 写成了 `err.Error` | 方法调用别忘括号 |
+| 对 nil 的 error 调 `err.Error()` 直接 panic | 出错返回路径把 err 留成了 nil，又在后面不判空地调它的方法（注意把 `err.Error` 不带括号当值用是合法的方法值，不是这里的问题） | 调 error 的方法前先判 `err != nil` |
 | `errors.Is` 一直返回 false | 包装时用了 `%v` 而不是 `%w`，链断了 | 包装错误必须用 `%w` |
 | `panic: runtime error: ...` 后程序退出 | 运行时 panic（越界/nil 等） | 看调用栈第一行定位到自己的代码行 |
 | 日志里同一错误打印 N 遍 | 每层都打印又都上传 | 只在最顶层打印一次 |
@@ -325,10 +326,9 @@ func main() {
 <details>
 <summary>点击查看答案</summary>
 
-两个问题叠加：
+只有一个问题（但很致命）：`_` 把错误吞了——打开失败时 err 里明明有信息，却被丢弃，程序继续装作成功。
 
-1. `_` 把错误吞了——打开失败时 err 里明明有信息，却被丢弃，程序继续装作成功
-2. 更糟的是打开失败时 `f` 是 nil，`f.Close()` 会 panic（nil 指针，3.4 的老朋友）
+> 顺便澄清一个常见误解：这里 `defer f.Close()` **不会 panic**——`*os.File` 的 `Close()` 方法对 nil 接收者有判空处理（返回错误被忽略了，但不崩）。真正的 bug 只有“吞错误”这一件，修法就是下面判 err、失败提前 return。
 
 修复：判 err，失败就提前 return：
 

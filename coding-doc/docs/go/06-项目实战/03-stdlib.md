@@ -13,7 +13,7 @@ Go 标准库开箱即用：许多其他语言需要安装第三方库的功能�
 | `strings.Contains(s, "Go")` | 是否包含 | `true` |
 | `strings.HasPrefix(s, "Hello")` | 是否有前缀 | `true` |
 | `strings.HasSuffix(s, "World")` | 是否有后缀 | `true` |
-| `strings.Index(s, "Go")` | 首次出现位置，没有返回 -1 | `7` |
+| `strings.Index(s, "Go")` | 首次出现的**字节下标**（自 0 计；ASCII 字符与字符位置一致，汉字等占多字节时按字节数算），没有返回 -1 | `7` |
 | `strings.ToUpper(s)` | 转大写 | `"HELLO, GO WORLD"` |
 | `strings.ToLower(s)` | 转小写 | `"hello, go world"` |
 | `strings.Replace(s, "o", "0", 1)` | 替换 n 次（n 为 -1 表示全部） | `"Hell0, Go World"` |
@@ -92,7 +92,7 @@ now := time.Now()
 fmt.Println(now.Year(), now.Month(), now.Day())
 
 // 格式化：Go 不用 yyyy-MM-dd，而是用"参考时间"2006-01-02 15:04:05
-fmt.Println(now.Format("2006-01-02 15:04:05"))   // 2026-07-26 14:30:00
+fmt.Println(now.Format("2006-01-02 15:04:05"))   // 打印当前时间，如 2026-07-26 14:30:00（随运行时刻变化）
 fmt.Println(now.Format("2006年01月02日"))
 
 // 解析
@@ -110,7 +110,7 @@ start := time.Now()
 fmt.Println("耗时：", time.Since(start))
 ```
 
-> ⚠️ **格式化模板只能用参考时间 `2006-01-02 15:04:05`**（美式顺序 1月2日3点4分5秒06年，方便记忆：1,2,3,4,5,6）。写成其他年份会原样输出。
+> ⚠️ **格式化模板由参考时间中的片段拼成**（`2006`=年、`01`=月、`02`=日、`15`=时、`04`=分、`05`=秒；美式顺序 1,2,3,4,5,6，方便记忆）。不一定要用全套，`2006-01`、`15:04` 这样的**子集写法同样合法**；但自创的 `yyyy` 之类片段不被识别，会被原样输出。
 
 ## 四、os：文件与系统交互
 
@@ -133,7 +133,7 @@ fmt.Println(string(data))
 
 err = os.WriteFile("out.txt", []byte("内容"), 0644)   // 写整个文件
 
-// 判断文件是否存在的惯用写法
+// 判断文件是否存在的写法（os.IsNotExist 是 Go 1.13 前的老写法，对再包一层 %w 的错误识别不了；现代代码推荐 errors.Is(err, fs.ErrNotExist)，需导入 errors 与 io/fs）
 if _, err := os.Stat("config.txt"); os.IsNotExist(err) {
     fmt.Println("文件不存在")
 }
@@ -176,7 +176,7 @@ fmt.Println(u2.Name)          // 李四
 ```
 
 - ⚠️ **字段必须大写开头**才能被序列化（小写字段 json 包看不见，静默忽略）
-- ⚠️ **Unmarshal 必须传指针** `&u2`，否则解析结果丢失
+- ⚠️ **Unmarshal 必须传指针** `&u2`：传值调用会直接返回 error（`json: Unmarshal(non-pointer main.User)`）、结构体保持零值；若你连这个 error 都没看，看起来就像“成功了但没数据”
 
 ## 六、math/rand：随机数
 
@@ -250,7 +250,7 @@ func main() {
 
 ## 怎么查标准库文档？
 
-- 官方文档：<https://pkg.go.dev/std>（每个函数都有可运行的示例）
+- 官方文档：<https://pkg.go.dev/std>（许多常用函数附有可运行示例，并非每个函数都有）
 - VS Code 里把鼠标悬停在函数上就能看文档
 - 记不住 API 完全正常，**知道去哪查**才是本事
 
@@ -261,8 +261,8 @@ func main() {
 | 现象 | 原因 | 解决 |
 |------|------|------|
 | JSON 序列化结果里字段**静默消失**，不报任何错 | 字段名小写开头，json 包无法访问未导出字段 | 字段名首字母必须大写 |
-| Unmarshal "成功"，结构体却还是零值 | 第二个参数没传指针，解析结果没有写入 | 参数写 `&u2` |
-| `Format` 原样输出 `yyyy-MM-dd` 这串字符 | Go 的格式化模板是参考时间，不认识 yyyy | 模板只能是 `2006-01-02 15:04:05` |
+| Unmarshal 后结构体还是零值（有时还误以为成功） | 第二个参数没传指针：Unmarshal 其实返回了 `non-pointer` 错误，只是被你忽略了 | 参数写 `&u2`，并检查返回的 err |
+| `Format` 原样输出 `yyyy-MM-dd` 这串字符 | Go 的模板按参考时间片段解析，不认识 `yyyy` | 模板用参考时间片段拼，如 `2006-01-02`（可以用子集，不必写全） |
 
 ---
 
@@ -290,7 +290,7 @@ for _, k := range keys {
 
 **2. JSON 落盘再读回**：`data, _ := json.MarshalIndent(users, "", "  ")` 带缩进序列化 → `os.WriteFile("users.json", data, 0644)` 写入 → `raw, err := os.ReadFile("users.json")` 读回 → `json.Unmarshal(raw, &got)` 反序列化（**第二个参数必须传指针 `&got`**）→ 打印验证和原来一致。
 
-**3. 活了多少天**：`birth, err := time.Parse("2006-01-02", input)` 解析生日 → 生日在过去，`time.Until(birth)` 算出来是**负数**，记得取负：
+**3. 活了多少天**：`birth, err := time.ParseInLocation("2006-01-02", input, time.Local)` 按本地时区把生日解析到当天零点 → 生日在过去，`time.Until(birth)` 算出来是**负数**，记得取负。注意别用 `time.Parse`：它返回的是 UTC 零点，拿本地时间去减，在本地凌晨 0–8 点之间会少算 1 天。
 
 ```go
 days := int(-time.Until(birth).Hours() / 24)

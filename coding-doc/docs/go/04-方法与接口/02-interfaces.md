@@ -93,6 +93,8 @@ var s Speaker
 
 读作：声明一个 Speaker 类型的变量 s，之后任何实现了 Speaker 的值都能赋给它。
 
+> ⚠️ **nil 接口 ≠ 装着 nil 的接口（typed nil 陷阱）**：`var s Speaker` 是真 nil（`s == nil` 为 true）；但 `var d *Dog = nil` 后 `var s Speaker = d`，此时 `s == nil` 是 **false**——接口里装的是“类型信息 + nil 值”，盒子并不空。同理函数返回 `(*MyError)(nil)` 转成 error 后，`err != nil` 会是 true。判断接口/错误是否为 nil 之前，先确认装进去的到底是不是真 nil。
+
 ```go
 var s Speaker
 
@@ -199,7 +201,7 @@ func describe(x any) {
 }
 ```
 
-每个 case 分支里，`v` 自动变成对应的具体类型，直接用，不用再断言。
+每个只写单个类型的 case 分支里，`v` 自动变成对应的具体类型，直接用，不用再断言（例外：一个 case 里写多个类型如 `case int, string:` 时，v 仍是接口类型 any，继续用之前要再断言一次）。
 
 ## 七、标准库中的著名接口
 
@@ -257,7 +259,7 @@ type Reader interface {
 |------|------|------|
 | `Dog does not implement Speaker (missing method Speak)` | 方法没写全，或签名（参数/返回值）对不上 | 对照接口逐字检查方法签名 |
 | `Dog does not implement Speaker (method Speak has pointer receiver)` | 方法是指针接收者，你传的是值 | 传 `&dog` 而不是 `dog` |
-| `invalid operation: x + 1 (mismatched types any and int)` | any 里的值没取出来就运算 | 先类型断言 `x.(int)` |
+| `invalid operation: x + 1 (mismatched types any and untyped int)` | any 里的值没取出来就运算 | 先类型断言 `x.(int)` |
 | `panic: interface conversion: interface {} is string, not int` | 不带 ok 的断言猜错了类型 | 改用 `v, ok := x.(T)` |
 | `use of .(type) outside type switch` | `x.(type)` 写在了 switch 外面 | 它只能配合 `switch` 使用 |
 

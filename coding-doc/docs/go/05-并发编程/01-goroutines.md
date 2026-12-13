@@ -108,7 +108,7 @@ wg.Add(1)        ← ① 启动前：计数 +1，登记"多了一个要等的活
 go worker(i, &wg)
              ↑ 传指针 &wg——WaitGroup 传值等于拷贝计数器，Done 减的是副本（见坑表）
 
-defer wg.Done()  ← ② goroutine 内第一行：干完活计数 −1；defer 保证哪怕 panic 也执行
+defer wg.Done()  ← ② goroutine 内第一行：干完活计数 −1；defer 能保证减计数执行（但 worker 里的 panic 仍会整程序崩溃，defer 只是减了计数、救不了程序——要在 worker 内部 recover 才拦得住）
 
 wg.Wait()        ← ③ 主流程：停在这一行等，计数归零才放行
 ```
@@ -127,7 +127,7 @@ import (
 )
 
 func worker(id int, wg *sync.WaitGroup) {
-    defer wg.Done()                    // 干完活，计数减 1（defer 保证一定执行）
+    defer wg.Done()                    // 干完活计数减 1（正常返回与 panic 时 defer 都会执行减计数；但 worker 里的 panic 仍会整程序崩溃；os.Exit 这类直接终止进程的调用则不会跑任何 defer）
     fmt.Printf("工人 %d 开始干活\n", id)
     time.Sleep(time.Second)            // 模拟干活
     fmt.Printf("工人 %d 干完了\n", id)
@@ -208,14 +208,14 @@ func main() {
 ```go
 for i := 0; i < 3; i++ {
     go func() {
-        fmt.Println(i)      // Go 1.22+ 输出 0 1 2（顺序随机）
-    }()                     // Go 1.21 及之前可能输出 3 3 3
+        fmt.Println(i)      // 模块 go.mod 的 go 版本 ≥1.22 时输出 0 1 2（顺序随机；看的是 go.mod 版本，不是装的 Go 工具链版本）
+    }()                     // go.mod 中 go 版本 ≤1.21 时可能输出 3 3 3（同台机器装新版 Go、老模块照样如此）
 }
 ```
 
 | 写法 | 适用版本 | 说明 |
 |------|------|------|
-| 闭包直接引用 `i` | Go 1.22+ | 每次循环迭代都是新变量，官方已修复此坑 |
+| 闭包直接引用 `i` | go.mod 的 go ≥1.22 | 每次循环迭代都是新变量，官方已修复此坑（看模块版本，不是工具链版本） |
 | `go func(n int) { … }(i)` | 所有版本 | 把变量作为参数传入，老代码与面试题的通用写法 |
 
 ### 拆解一下兼容写法
@@ -310,6 +310,6 @@ fatal error: all goroutines are asleep - deadlock!
 - goroutine 非常轻量（2KB 起步、用户态调度），`go 函数()` 即可启动；但 main 退出会终止所有 goroutine，必须有等待手段
 - 等待用 WaitGroup 三步口诀：启动前 `Add(1)`、goroutine 内 `defer Done()`、主流程 `Wait()`；**必须传指针 `&wg`**
 - 并发总耗时取决于最慢的任务，而非各任务耗时之和
-- 循环里启动 goroutine：Go 1.22+ 直接引用循环变量已安全；兼容旧代码时把变量当参数传入
+- 循环里启动 goroutine：模块 go.mod 的 go 版本 ≥1.22 时直接引用循环变量已安全（看 go.mod 版本，不是装的 Go 版本）；兼容旧代码时把变量当参数传入
 
 下一节：[5.2 channel 通道](02-channels.md)

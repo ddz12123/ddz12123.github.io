@@ -2,7 +2,7 @@
 
 > 本节目标：掌握 if、for、switch。记住一个 Go 冷知识：循环只有 for 一种。
 
-程序默认从上到下顺序执行。流程控制让程序会**选择**（if / switch）、会**重复**（for）。Go 在这里做了大量减法：没有 while、没有三元运算符、switch 不用 break。
+程序默认从上到下顺序执行。流程控制让程序会**选择**（if / switch）、会**重复**（for）。Go 在这里做了大量减法：没有 while、没有三元运算符、switch 子句结束默认不用 break（显式写 break 也可以，它只跳出 switch 本身）。
 
 ## 一、if：让程序会"选择"
 
@@ -48,6 +48,7 @@ if n := len(s); n > 10 {
 初始化语句声明的变量只活在 if/else 块里，临时变量用完即扔，不污染外面：
 
 ```go
+s := "这是一段比较长的字符串"
 if n := len(s); n > 10 {
     fmt.Println("字符串很长，长度为", n)
 } else {
@@ -57,6 +58,8 @@ if n := len(s); n > 10 {
 ```
 
 初始化语句在**错误处理**里是绝对主力，第四章会大量使用，先认识这个模板：
+
+> 说明：`doSomething()` 是占位名，请换成你自己定义的函数（返回 `(结果, error)` 形状的任意函数都适用这个模板）。
 
 ```go
 if err := doSomething(); err != nil {
@@ -75,7 +78,7 @@ if err := doSomething(); err != nil {
 if x > 0 {
     fmt.Println("正数")
 }
-else {                    // syntax error: unexpected else
+else {                    // syntax error: unexpected keyword else, expected }
     fmt.Println("非正数")
 }
 ```
@@ -150,9 +153,9 @@ for i, v := range fruits {
 
 | 写法 | 变量含义 |
 |------|---------|
-| `for i, v := range s` | i 是索引，v 是值 |
+| `for i, v := range s` | 切片/数组：i 是索引、v 是值；字符串：i 是字节偏移、v 是 rune；map：i 是键、v 是值 |
 | `for _, v := range s` | 用 `_` 扔掉索引（空白标识符见 2.1） |
-| `for i := range s` | **只写一个变量：拿到的是索引** |
+| `for i := range s` | **只写一个变量：切片/数组拿索引、字符串拿字节偏移、map 拿键**（range 整数时单变量拿到 0..n-1 的值，见下一行） |
 | `for i := range 5` | Go 1.22+：直接 range 一个数字，i 为 0~4 |
 
 遍历字符串、数组、切片、map 都是它（切片、map 下一章正式登场）：
@@ -170,7 +173,7 @@ for _, fruit := range fruits {
     fmt.Println(fruit)
 }
 
-// 只写一个变量：拿到的是索引
+// 只写一个变量：对切片拿到的是索引
 for i := range fruits {
     fmt.Println(i)             // 0 1 2
 }
@@ -286,7 +289,7 @@ Go 保留了 `goto`，但正式代码几乎不用，本教程不使用。
 
 | 现象 | 原因 | 解决 |
 |------|------|------|
-| `syntax error: unexpected else` | else 另起了一行 | `else` 跟在 `}` 后面 |
+| `syntax error: unexpected keyword else, expected }` | else 另起了一行 | `else` 跟在 `}` 后面 |
 | `undefined: n` | if 初始化语句声明的变量出了 if/else 就没了 | 需要在外部使用就声明在外部 |
 | `for x := range` 打印出 0 1 2 | 只写一个变量拿到的是索引 | 要值写 `for _, x :=` |
 | switch 只执行了一个 case | 不是 bug，Go 自动 break | 这是特性 |

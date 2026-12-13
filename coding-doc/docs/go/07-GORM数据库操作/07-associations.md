@@ -6,6 +6,8 @@
 
 用户和角色是典型的**多对多**：一个用户可以有几个角色，一个角色可以分给多个用户。中间靠一张 `user_roles` 表记录"谁有哪个角色"：
 
+> 说明：下面只贴**与关联有关的变化**——User 是在 7.1 模型基础上增加 `Roles` 字段，其余字段（Password、Status、DeletedAt 等）原样保留；Role 模型保持 7.1 的不变。**不要整段替换** 7.1 的模型文件，只做这个增补，然后重跑 AutoMigrate 建中间表：
+
 ```go
 type User struct {
     ID       uint   `gorm:"primaryKey" json:"id"`
@@ -43,14 +45,14 @@ db.DB.Preload("Roles").Find(&users)
 ```go
 db.DB.Preload("Roles").Find(&users)              // 用户的角色
 
-// 点号链：嵌套预加载（角色的菜单）
+// 点号链：嵌套预加载（示意：角色的菜单——注意本章 Role 模型没有 Menus 字段，真用时先给 Role 增加 Menus 关联并建好对应中间表）
 db.DB.Preload("Roles.Menus").Find(&users)
 
 // 全部关联一次加载
 db.DB.Preload(clause.Associations).Find(&users)
 
 // 预加载加条件：字符串形式
-db.DB.Preload("Roles", "status = ?", 1).Find(&users)
+db.DB.Preload("Roles", "sort >= ?", 0).Find(&users) // Role 模型没有 status 字段，条件只能用已有列（如 sort）
 
 // 预加载加条件：函数形式（能排序、写复杂条件）
 db.DB.Preload("Roles", func(tx *gorm.DB) *gorm.DB {
@@ -65,7 +67,7 @@ db.DB.Model(&user).Association("Roles").Find(&roles)
 
 ### Preload 不是 JOIN
 
-它是先查主表，再用第二条 SQL 查关联表，在内存里按外键拼装。查列表时只产生 **2 条 SQL**（主表一条 + 关联表一条 `WHERE user_id IN (...)`），没有 N+1 问题。
+它是先查主表，再用第二条 SQL 查关联表，在内存里按外键拼装。单层 Preload 查列表时只产生 **2 条 SQL**（主表一条 + 关联表一条 `WHERE user_id IN (...)`），没有 N+1 问题；嵌套点号链（如 `Roles.Menus`）会再多查，每多一层多一条 SQL。
 
 ## 三、Association API：管理关联关系
 
@@ -84,7 +86,7 @@ db.DB.Model(&user).Association("Roles").Find(&roles)    // 取出关联对象
 
 要点：
 
-- `Append`/`Replace`/`Delete`/`Clear` **只改中间表**，不动 `users`、`roles` 本身的数据
+- 对**已落库的**角色，`Append`/`Replace`/`Delete`/`Clear` **只改中间表**，不动 `users`、`roles` 本身的数据（若传入的 Role 对象还没落库，Append 可能连带把这条角色也建出来）
 - `Replace` 是"分配角色"类接口的标准语法：前端提交一筐角色 ID，直接整筐替换
 - 跨多步的关联操作，包进 7.6 的闭包事务更稳
 

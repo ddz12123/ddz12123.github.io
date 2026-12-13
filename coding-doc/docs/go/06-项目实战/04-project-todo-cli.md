@@ -310,13 +310,21 @@ go run . done 1
 go run . list
 ```
 
-`todos.json` 的内容：
+`todos.json` 的内容（代码用 `MarshalIndent` 带缩进序列化，实际文件是展开格式，每个任务对象的字段各占一行）：
 
 ```json
 {
   "tasks": [
-    { "id": 1, "title": "学完 Go 教程", "done": true },
-    { "id": 2, "title": "写一个自己的项目", "done": false }
+    {
+      "id": 1,
+      "title": "学完 Go 教程",
+      "done": true
+    },
+    {
+      "id": 2,
+      "title": "写一个自己的项目",
+      "done": false
+    }
   ]
 }
 ```
@@ -432,7 +440,7 @@ go test ./...
 
 | 现象 | 原因 | 解决 |
 |------|------|------|
-| `go run todo.go` 报错找不到其他文件 | 项目有多个文件和子包，`go run` 指定单文件只编译它 | 在项目根目录用 `go run .` |
+| 把入口文件写错（如 `go run todo.go`） | 本项目入口是 `main.go`，压根没有 `todo.go` 这个文件，报错是系统找不到文件 | 入口统一用 `go run .`；其实 `go run main.go` 也能跑（task 是按模块路径导入的包，不受单文件列表影响），统一用 `go run .` 最省心 |
 | `add` 成功了，`list` 里却没有 | 修改后没走到 `Save`（中途 `return` 跳过） | 修改类操作统一在 `run()` 末尾保存，本项目已这样设计 |
 | `done 2` 完成的不是想要的 | 列表里显示的是 ID，删除后不重排，ID 不等于"第几行" | 以 `list` 输出的 ID 为准 |
 | 报 `任务编号必须是数字，收到的是 "1 "` | 参数带了多余空格，`os.Args` 原样传入 | 输入时检查；也可在解析前 `strings.TrimSpace` |

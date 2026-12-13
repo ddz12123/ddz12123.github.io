@@ -19,10 +19,10 @@ go mod init hello  # 初始化一个名叫 hello 的 Go 模块
 ```
 module hello    ← 模块名：这个项目叫 hello
 
-go 1.22         ← 这个项目用哪个版本的 Go 编译
+go 1.xx         ← 这个项目用哪个版本的 Go 编译（数字以你本机 `go version` 的输出为准）
 ```
 
-它的作用是声明"这个目录是一个名叫 hello 的 Go 模块"。**每个 Go 项目开始前都要执行一次 `go mod init`**，先记住这个习惯，细节见 1.4 节。
+它的作用是声明"这个目录是一个名叫 hello 的 Go 模块"。**正式项目开始前执行一次 `go mod init`**（只跑单个文件时 `go run main.go` 其实不强制要模块；但一旦用到第三方库、或用 `go run .` 这种包模式运行，没有 `go.mod` 会报 `go.mod file not found`），先记住这个习惯，细节见 1.4 节。
 
 ## 二、编写代码
 
@@ -62,7 +62,7 @@ Hello, World!
 
 | 代码 | 这行在干什么 |
 |------|------|
-| `package main` | **包声明**。每个源文件第一行必须声明自己属于哪个包；`main` 是一个特殊的包名，表示"这是一个可以直接运行的程序"（而不是给别人调用的库） |
+| `package main` | **包声明**。每个源文件必须以包声明表明自己属于哪个包（包声明之前可以有注释）；`main` 是一个特殊的包名，表示"这是一个可以直接运行的程序"（而不是给别人调用的库） |
 | `import "fmt"` | **导入包**。`fmt` 是 Go 标准库中负责**格式化输入输出**的包（fmt = format），打印内容到屏幕就靠它 |
 | `func main() {` | **主函数**。`func` 是定义函数的关键字；`main` 函数是程序的**入口**，程序运行时从这里开始执行。一个可执行程序必须有且只有一个 `main` 函数 |
 | `fmt.Println("Hello, World!")` | 调用 `fmt` 包里的 `Println` 函数（Print line，打印并换行），把引号里的文字输出到屏幕 |
@@ -145,11 +145,11 @@ import "fmt"   // 如果代码里没用到 fmt，编译直接报错
 
 | 报错信息 | 原因 | 解决 |
 |---------|------|------|
-| `go: cannot find main module` | 没执行 `go mod init` | 在项目目录执行 `go mod init 项目名` |
-| `imported and not used: "fmt"` | 导入了包但没用 | 删掉没用到的 import |
+| `go: go.mod file not found in current directory or any parent directory` | 没执行 `go mod init` 就用包模式运行（`go run .` / `go build`） | 在项目目录执行 `go mod init 项目名` |
+| `"fmt" imported and not used`（旧版本文案 `imported and not used: "fmt"`） | 导入了包但没用 | 删掉没用到的 import |
 | `declared and not used: x` | 声明了变量但没用 | 删掉或使用这个变量 |
-| `expected declaration, found xxx` | 代码写在了函数外面 | 语句要写在 `func` 里面 |
-| `missing function body` / 大括号相关错误 | `{` 另起一行了 | `{` 放到行尾 |
+| `syntax error: non-declaration statement outside function body` | 代码写在了函数外面 | 语句要写在 `func` 里面 |
+| `unexpected semicolon or newline before {` | `{` 另起一行了（换行处被自动补了分号） | `{` 放到行尾 |
 
 ## 练习
 

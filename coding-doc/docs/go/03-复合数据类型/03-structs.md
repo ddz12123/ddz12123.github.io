@@ -92,7 +92,7 @@ s3.Name = "王五"
 s4 := Student{"赵六", 20, 88.0}
 ```
 
-> 💡 **结构体没有 nil 问题**：`var s3 Student` 直接可用，每个字段都是零值——对比 3.2 的 nil map 陷阱。按顺序初始化则必须写全字段、顺序正确，少写报 `too few values in struct literal`。
+> 💡 **结构体本身没有 nil 问题**：`var s3 Student` 直接可用，每个字段都是零值——对比 3.2 的 nil map 陷阱。但注意：字段里若有 map、切片头、指针，它们仍然是 nil——结构体零值直接往其 map 字段写入照样 panic `assignment to entry in nil map`，要先 `make` 初始化（5.3 节练习里的 SafeMap 例子就是这么做的）。按顺序初始化则必须写全字段、顺序正确，少写报 `too few values in struct literal`。
 
 ## 四、访问字段：点号
 
@@ -117,11 +117,12 @@ fmt.Printf("%v\n", s)    // {张三 18 95} —— 不带字段名
 
 ## 五、结构体是值类型（本节最重要的知识点）
 
-3.1 的切片、3.2 的 map 赋值都是"共享"；结构体**完全相反**——赋值和传参都是**整体复制**：
+3.1 的切片、3.2 的 map 赋值都是"共享"；结构体赋值和传参是**整体复制（浅拷贝）**，但要分开看字段类型：
 
 | 类型 | 赋值/传参行为 |
 |------|--------------|
-| int、float64、string、bool、数组、**结构体** | **复制**，各改各的 |
+| int、float64、string、bool、数组 | **复制**，各改各的 |
+| **结构体** | **整体复制（浅拷贝）**：标量字段独立，但切片/map/指针字段复制的是头部或指针，仍共享指向的数据（结构体里切片字段的元素在外面也能改） |
 | 切片、map | **共享**底层数据，一改都变 |
 
 赋值复制：
@@ -314,7 +315,7 @@ type User struct {
 | 现象 | 原因 | 解决 |
 |------|------|------|
 | `s.Nmae undefined (type Student has no field or method Nmae)` | 字段名拼错，编译器当场发现 | 改正拼写 |
-| `missing ',' before newline in composite literal` | 多行初始化最后一行漏了逗号 | 补上逗号 |
+| `syntax error: unexpected newline in composite literal; possibly missing comma or }` | 多行初始化最后一行漏了逗号 | 补上逗号 |
 | `too few values in struct literal` | 按顺序初始化时少给了字段 | 改用字段名初始化 |
 | 函数里改了结构体，外面没变 | 值类型传参是拷贝 | 参数改 `*Student`，调用传 `&s` |
 | for range 里改字段不生效 | range 变量是元素拷贝 | 用下标 `students[i].X = ...` |

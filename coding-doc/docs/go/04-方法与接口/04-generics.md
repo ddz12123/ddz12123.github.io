@@ -61,7 +61,7 @@ func main() {
 两个要点：
 
 - **调用时不用写类型**：`Max(3, 5)` 里 Go 从实参自动**推断** T 是 int（也可以显式写 `Max[int](3, 5)`，很少需要）
-- **T 一旦确定，所有 T 必须一致**：`Max(3, 2.5)` 报错 `default type float64 ... does not match`——a 推出 int、b 推出 float64，冲突了
+- **T 一旦确定，所有 T 必须一致**：注意这里有个坑——`Max(3, 2.5)` 其实**不报错**，输出也是 3，但别误会：3 和 2.5 都是“无类型常量”，而 2.5 决定了 T 只能是 float64，于是 3 被适配成 float64 的 3（用 `%T` 打一下会发现它是 float64）——打印都是 `3`，最容易被误看成截断。真正会报错的是已声明类型的变量：`a := 3; b := 2.5` 后调 `Max(a, b)` 报 `type float64 of b does not match inferred type int for T`（变量不会被偷偷转换）。
 
 ## 三、类型约束：T 不能无法无天
 
@@ -103,7 +103,7 @@ func Contains[T comparable](s []T, target T) bool {
 }
 
 // 3. 联合：自己列清单，最精确
-func Sum[T int | int64 | float64](nums []T) T { ... }
+func Sum[T int | int64 | float64](nums []T) T { ... }   // 示意签名，函数体从略，不是可直接运行的完整程序
 ```
 
 类型清单写长了，可以定义成接口复用——**约束的本质就是接口**（接口的新玩法：不列方法，列类型）：
@@ -127,13 +127,16 @@ func main() {
 }
 ```
 
-官方扩展库 `golang.org/x/exp/constraints` 提供现成约束，最常用的是 `constraints.Ordered`（一切能比大小的类型：全部整数、浮点数、字符串）。写 Max 这类函数直接用它，别自己列清单。
+> ⚠️ 注意：`Number` 这种含类型清单的接口**只能出现在类型约束位置**（如 `[T Number]`），不能拿它声明普通变量——`var x Number` 会报 `cannot use type Number outside a type constraint`。
+
+Go 1.21+ 标准库 `cmp` 包提供现成约束 `cmp.Ordered`（一切能比大小的类型：全部整数、浮点数、字符串），不用额外下载依赖。写 `Max[T cmp.Ordered]` 这类函数直接用它，别自己列清单。（老教程常提的 `golang.org/x/exp/constraints.Ordered` 是同一思路的早期实验包，新项目用标准库的 `cmp.Ordered` 即可。）
 
 ## 四、泛型类型：容器的最佳拍档
 
 结构体也能带类型参数，最典型的应用是**容器**：
 
 ```
+（示意形状，省略号处是正文省略的实现，不能直接运行）
 type Stack[T any] struct { ... }           ← 泛型类型：结构体名后面也带 [T]
 func (s *Stack[T]) Push(item T) { ... }    ← 方法的接收者和参数都跟着带 [T]
 ```
@@ -217,10 +220,10 @@ func Contains[S ~[]E, E comparable](s S, v E) bool
 
 | 现象 | 原因 | 解决 |
 |------|------|------|
-| `invalid operation: a > b (type parameter T is not comparable with >)` | 约束太松（如 any），撑不起函数体里的操作 | 收紧约束：用联合类型或 `constraints.Ordered` |
-| `default type float64 of 2.5 does not match inferred type int for T` | 同一个 T 推断出了两种类型 | 实参类型统一，或显式转换 `Max(float64(3), 2.5)` |
+| `invalid operation: a > b (type parameter T cannot use operator >)` | 约束太松（如 any），撑不起函数体里的操作 | 收紧约束：用联合类型或标准库 `cmp.Ordered` |
+| `type float64 of b does not match inferred type int for T` | 已声明类型的实参推断出了两种不同的 T（注意无类型常量如 `Max(3, 2.5)` 不报错：2.5 把 T 定成 float64、3 被适配成浮点数） | 实参类型统一，或显式转换 `Max(float64(a), b)` |
 | `cannot use generic type Stack[T any] without instantiation` | 声明泛型类型变量时没写具体类型 | `var s Stack[int]`，别只写 `Stack` |
-| `int does not satisfy comparable` 之类 satisfy 报错 | 实参类型不在约束清单里 | 检查约束是否漏了这个类型 |
+| `[]int does not satisfy comparable` 之类 satisfy 报错（注意 int 本身满足 comparable，真反例是切片/map 这类不可比较类型） | 实参类型不在约束清单里 | 检查约束是否漏了这个类型 |
 
 ## 练习
 
@@ -231,7 +234,7 @@ func Contains[S ~[]E, E comparable](s S, v E) bool
 <details>
 <summary>点击查看答案</summary>
 
-3.2 讲过：**map 的键必须是可比较类型**。如果 K 约束成 any，就允许传进"键为切片的 map"这种不存在的东西，编译器不答应。`comparable` 正好和 map 对键的要求严丝合缝——事实上它就是为这类场景设计的。
+原因卡在**定义处**：`map[K]V` 这个类型本身就要求 K 可比较；K 若写成 any，编译器在定义函数签名那一刻就报 `invalid map key type K (missing comparable constraint)`——不是“传参时才发现键是切片”，而是这个函数根本定义不出来。写 `K comparable` 正是把 map 对键的要求显式声明出来。
 
 </details>
 

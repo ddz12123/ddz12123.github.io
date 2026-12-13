@@ -275,7 +275,7 @@ goroutine 4 拿到配置：数据库连接配置
 
 1. **能不共享就不共享**：没有共享变量就没有竞争
 2. **共享了就加锁**，或改用 channel
-3. **map 不是并发安全的**：多 goroutine 同时写 map 会直接 panic（`fatal error: concurrent map writes`），必须加锁
+3. **map 不是并发安全的**：多 goroutine 同时写 map 可能触发不可 recover 的 `fatal error: concurrent map writes`（运行时直接终止进程，不是普通 panic），必须加锁
 4. **写完并发代码必跑 `-race`**
 5. **goroutine 不是越多越好**：CPU 密集任务开太多反而慢；IO 密集任务（如网络请求）适合大量 goroutine，但要控制上限（工作池模式）
 
@@ -367,7 +367,7 @@ func main() {
 }
 ```
 
-**4. 思路：** 让 map 只被**一个** goroutine 持有（单一保管员）。定义请求结构 `type setReq struct{ k string; v int }`，其他 goroutine 往 `ch := make(chan setReq)` 发请求；保管员 `for req := range ch { m[req.k] = req.v }`；全部发完后 `close(ch)`，保管员结束循环。只有保管员一人碰 map，天然无竞争，一把锁都不用。
+**4. 思路：** 让 map 只被**一个** goroutine 持有（单一保管员）。请求分两种，结构里带一个回复通道：`type setReq struct { k string; v int; get bool; resp chan<- int }`——`get=false` 是写入请求（写完即可返回），`get=true` 是读取请求，保管员把值回在 `resp` 上、调用方收到才算完成（没有回复通道，调用方根本读不到值，这一步不能省）。保管员循环：`for req := range ch { if req.get { req.resp <- m[req.k] } else { m[req.k] = req.v } }`；全部发完后 `close(ch)`，保管员结束循环。只有保管员一人碰 map，天然无竞争，一把锁都不用。
 
 </details>
 

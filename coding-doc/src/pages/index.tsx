@@ -33,6 +33,14 @@ const COURSES: Course[] = [
     accent: '#00add8',
   },
   {
+    icon: '🍸',
+    title: 'Gin',
+    description: 'Go 最流行的 Web 框架，路由、参数校验、中间件与 Todo 实战项目。',
+    to: '/docs/gin/',
+    tags: ['Web 框架', 'Todo 实战'],
+    accent: '#00a381',
+  },
+  {
     icon: '🐬',
     title: 'MySQL',
     description: '最流行的关系型数据库，SQL 语法、多表查询、索引与事务全掌握。',
@@ -91,8 +99,8 @@ const PATHS: Path[] = [
   {
     emoji: '⚙️',
     name: 'Go 开发路线',
-    steps: ['Go', 'MySQL', 'Redis', 'DevOps'],
-    note: '掌握 Go 并发编程与常用存储组件',
+    steps: ['Go', 'Gin', 'MySQL', 'Redis', 'DevOps'],
+    note: '从 Go 基础到 Gin 接口服务与存储组件',
   },
   {
     emoji: '🗄️',
@@ -115,7 +123,7 @@ function Hero() {
         <p className={styles.heroSubtitle}>
           编程语言 · 数据库 · Web 开发 · 运维部署
           <br />
-          七套体系化教程，从第一行代码到项目部署上线
+          八套体系化教程，从第一行代码到项目部署上线
         </p>
         <div className={styles.heroActions}>
           <Link className={styles.heroPrimaryBtn} to="/docs/python/">
@@ -127,7 +135,7 @@ function Hero() {
         </div>
         <div className={styles.heroStats}>
           <div className={styles.heroStat}>
-            <strong>7</strong>
+            <strong>8</strong>
             <span>套体系教程</span>
           </div>
           <div className={styles.heroStatDivider} />
@@ -226,7 +234,7 @@ export default function Home(): ReactNode {
   return (
     <Layout
       title="首页"
-      description="Python / Go / MySQL / Redis / FastAPI / SQLAlchemy / DevOps 入门到实战教程">
+      description="Python / Go / Gin / MySQL / Redis / FastAPI / SQLAlchemy / DevOps 入门到实战教程">
       <Hero />
       <main>
         <Courses />

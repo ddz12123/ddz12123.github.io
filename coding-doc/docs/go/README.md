@@ -103,6 +103,7 @@ sidebar_position: 0
 - 官方文档 [go.dev/doc](https://go.dev/doc/)
 - [Go by Example](https://gobyexample.com/)（大量小示例）
 - [GORM 官方中文文档](https://gorm.io/zh_CN/docs/)（第七章的完整手册）
+- [Gin 框架教程](../gin/) —— 学完 Go 基础后，用 Gin 把接口写出来（本目录 GORM 章节的天然搭档）
 - 开始写你自己的项目 —— 这是最有效的学习方式
 
 祝学习顺利！Let's Go! 🚀

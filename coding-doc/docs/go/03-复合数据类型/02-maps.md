@@ -14,7 +14,7 @@ scores := []int{90, 85, 78}
 // 两个人必须按位置对齐，插一个人、删一个人都要整体挪动
 ```
 
-**map（映射）**解决的就是这个问题：按**键**存数据，用键直接取值——键可以是任意的值，名字也能当"下标"用。类似 Python 的 dict、Java 的 HashMap：
+**map（映射）**解决的就是这个问题：按**键**存数据，用键直接取值——键可以是任意可比较类型的值（字符串、数字、结构体等；切片、map、函数不行），名字也能当"下标"用。类似 Python 的 dict、Java 的 HashMap：
 
 ```go
 // "张三" → 90
@@ -143,7 +143,7 @@ if score, ok := scores["张三"]; ok {
 | `for k, v := range m` | 同时取键和值 |
 | `for k := range m` | 只取键 |
 
-> ⚠️ **遍历顺序是随机的**：每次运行顺序都可能不同。这是 Go 故意的——防止写出依赖顺序的代码。
+> ⚠️ **遍历顺序是随机的**：每次遍历（同一进程内多次遍历也会变）顺序都可能不同。这是 Go 故意的——防止写出依赖顺序的代码。
 
 ```go
 scores := map[string]int{"张三": 90, "李四": 85, "王五": 78}
@@ -230,7 +230,7 @@ for _, w := range words {
     counter[w]++      // 一行完成统计
 }
 
-fmt.Println(counter)  // map[go:3 java:1 python:2]
+fmt.Println(counter)  // map[go:3 java:1 python:2]（fmt 打印 map 时按字典序输出，这和上面 range 遍历的随机顺序是两回事，别混）
 ```
 
 ## 八、map 的赋值与传参：共享
@@ -270,7 +270,7 @@ fmt.Println(m1)     // map[a:100] —— m1 也变了
 | 每次运行遍历顺序不一样 | Go 故意打乱遍历顺序 | 收集键 → `slices.Sort` → 按序取值 |
 | `invalid operation: m1 == m2` | map 之间不能比较 | 只能和 nil 比较 |
 | `invalid map key type []int` | 切片、map、函数不能当键 | 改用可比较类型当键 |
-| `missing ',' before newline` | 字面量换行写时最后一项漏了逗号 | 补上逗号 |
+| `syntax error: unexpected newline in composite literal; possibly missing comma or }` | 字面量换行写时最后一项漏了逗号 | 补上逗号 |
 
 ## 练习
 

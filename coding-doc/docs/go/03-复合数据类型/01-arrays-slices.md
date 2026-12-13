@@ -69,7 +69,7 @@ var a [3]int       ← [] 里写了长度，就是数组
 | `var s []int` | nil 切片，长度 0 | "还没有内容的空切片" |
 | `s := []int{1, 2, 3}` | `[1 2 3]` | 最常用 |
 | `s := make([]int, 3)` | `[0 0 0]` | 长度 3，元素全是零值 |
-| `s := make([]int, 0, 10)` | `[]` | 长度 0，容量 10（预留空间，见 7.4） |
+| `s := make([]int, 0, 10)` | `[]` | 长度 0，容量 10（预留空间，见本节七） |
 
 ```go
 nums := []int{1, 2, 3}
@@ -136,11 +136,11 @@ s = append(s, other...) // [1 2 3 4 5]，追加整个切片要 ... 展开（和 
 > ⚠️ **本节头号大坑：append 的结果必须赋回去。**
 >
 > ```go
-> append(s, 6)        // ❌ 编译报错：append(...) evaluated but not used
+> append(s, 6)        // ❌ 编译报错：append(s, 6) (value of type []int) is not used
 > s = append(s, 6)    // ✅
 > ```
 >
-> append 不修改原切片，而是**返回新切片**。好在编译器会当场拦住，不至于悄悄出错。
+> append 干的是两件事：把新切片头（len+1）备好并**返回它**（所以必须赋回去）。底层数组容量够时它直接写进共享的底层数组，原切片看同一位置的元素也跟着变（只是 len 头没变）；容量不够时才分配新数组——这和本节七讲的“窗口”是同一回事。好在编译器会当场拦住没赋回去的写法，不至于悄悄出错。
 
 ## 六、切一段：s[开始:结束]
 
@@ -168,7 +168,7 @@ fmt.Println(s[:])      // [0 1 2 3 4 5]
 
 ## 七、切片的本质：底层数组上的一扇窗（全节最重要）
 
-先看一个现象。数组赋值是复制（见 2.3），切片赋值却是——
+先看一个现象。数组赋值是复制（见本节二），切片赋值却是——
 
 ```go
 a := []int{1, 2, 3}
@@ -246,7 +246,7 @@ fmt.Println(grid[1][2])   // 6（第 2 行第 3 列）
 | 现象 | 原因 | 解决 |
 |------|------|------|
 | `panic: index out of range [5] with length 3` | 下标越界，运行时崩溃 | 访问前判 `len` |
-| `append(...) evaluated but not used` | append 结果没接收 | 写 `s = append(s, x)` |
+| `append(s, 6) (value of type []int) is not used` | append 结果没接收 | 写 `s = append(s, x)` |
 | `cannot use a (variable of type [3]int) as [4]int` | 数组长度是类型的一部分 | 长度不同的数组不能互相赋值 |
 | 改了 b，a 跟着变 | 切片赋值共享底层数组 | 独立副本用 `copy` |
 | `s[1:4]` 只有 3 个元素 | 左闭右开 | 长度 = 结束 − 开始 |
@@ -271,7 +271,7 @@ c[1] = -1
 fmt.Println(a)
 ```
 
-**4. 修 bug**：下面的函数想收集切片里的偶数，但结果永远是空的，找出原因：
+**4. 修 bug**：下面的函数想收集切片里的偶数，你以为结果会为空、其实连编译都过不了，找出原因：
 
 ```go
 func evens(nums []int) []int {
@@ -310,6 +310,7 @@ for _, v := range s {
     }
 }
 fmt.Println(min, max)    // 1 9
+fmt.Println(slices.Min(s), slices.Max(s))   // 再用标准库验一遍：同样输出 1 9（需要 import "slices"，Go 1.21+）
 ```
 
 **3. 输出：**
@@ -319,7 +320,7 @@ fmt.Println(min, max)    // 1 9
 [99 2 3]    ← c 是 copy 出来的独立副本，改 c 不影响 a
 ```
 
-**4.** `append(result, n)` 的返回值没有接收——编译器会报 `append(...) evaluated but not used`。改成：
+**4.** `append(result, n)` 的返回值没有接收——编译器会报 `append(result, n) (value of type []int) is not used`。改成：
 
 ```go
 result = append(result, n)

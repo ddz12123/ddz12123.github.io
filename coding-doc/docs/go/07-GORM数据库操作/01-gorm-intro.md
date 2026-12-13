@@ -60,7 +60,7 @@ DSN（数据源名称）里每一段都有含义：
 |------|------|
 | `root:123456` | 用户名:密码 |
 | `tcp(127.0.0.1:3306)` | MySQL 的地址和端口 |
-| `/gotest` | 要连的库名，**得先在 MySQL 里建好**：`CREATE DATABASE gotest` |
+| `/gotest` | 要连的库名，**得先在 MySQL 里建好**：`CREATE DATABASE gotest CHARACTER SET utf8mb4`（建库就指定字符集，省得存中文/emoji 变问号）|
 | `charset=utf8mb4` | 字符集，想存 emoji 必须用 utf8mb4 |
 | `parseTime=True` | 把数据库的时间值自动转成 Go 的 `time.Time`，**有时间字段必须加** |
 | `loc=Local` | 时间按本地时区解析 |
@@ -107,7 +107,9 @@ type User struct {
     Username  string         `gorm:"size:64;uniqueIndex" json:"username"` // varchar(64)，唯一索引
     Password  string         `json:"-"`
     Nickname  string         `gorm:"size:64" json:"nickname"`
-    Status    int            `json:"status"`
+    Status    int            `gorm:"default:1" json:"status"` // 带 default 标签：取零值插入时省略，入库走库默认值 1（7.2 细讲）
+    LoginCount  int            `json:"loginCount"`
+    LastLoginAt *time.Time     `json:"lastLoginAt"`
     CreatedAt time.Time      `json:"createdAt"`
     UpdatedAt time.Time      `json:"updatedAt"`
     DeletedAt gorm.DeletedAt `gorm:"index" json:"-"` // 有它就启用软删除（7.5 讲）
@@ -173,7 +175,7 @@ db.DB.AutoMigrate(&model.User{}, &model.Role{})
 ```
 
 - 按 struct 定义建表、补列、补索引
-- **只增不改不删**：新增字段会加列；删掉字段或改类型不会动已有的列（安全，但也意味着改类型要手动处理）
+- **只增不删列，但改类型会真改**：新增字段会加列；删掉字段不会删已有的列（残留列要手动清理）；但字段尺寸/精度/可空性/默认值变了，AutoMigrate 会 ALTER 已有列去适配（改列宽前留意存量数据）
 - 幂等：跑多少遍都一样，项目启动时调一次即可
 
 ```go
@@ -205,7 +207,7 @@ DB.Where("status = ?", 1).Order("id DESC").Limit(10).Find(&users)
 |------|------|------|
 | 读时间字段报 `unsupported Scan` 之类错误 | DSN 忘了 `parseTime=True` | 补上这个参数 |
 | 报 `Error 1146: Table 'xxx' doesn't exist` | 忘了 `AutoMigrate`，或连错库 | 启动时先迁移；检查库名 |
-| 报 `Error 1049: Unknown database` | 库没建，DSN 里的库必须已存在 | 先 `CREATE DATABASE gotest` |
+| 报 `Error 1049: Unknown database` | 库没建，DSN 里的库必须已存在 | 先 `CREATE DATABASE gotest CHARACTER SET utf8mb4` |
 | 密码字段被 API 输出了 | 以为 `json:"-"` 也会让 GORM 忽略 | `json` 和 `gorm` 是两套 tag，互不影响 |
 | 中文/emoji 存进去变问号 | DSN 或库的字符集不是 utf8mb4 | DSN 加 `charset=utf8mb4`，建库时也指定 |
 

@@ -5,9 +5,9 @@
 ## Windows 安装步骤
 
 1. 打开官网下载页：<https://www.python.org/downloads/>
-2. 点击黄色的 **Download Python 3.x.x** 按钮（建议 3.10 或更新版本；后面的 f-string 至少要 3.6，旧版本还可能缺少教程里提到的报错提示）。
+2. 点击黄色的 **Download Python 3.x.x** 按钮（直接装官网最新版即可；版本太旧的话，报错提示会和教程对不上）。
 3. 双击下载好的安装包，**重点来了**：
-   - ⚠️ 在第一个界面**务必勾选底部的 `Add python.exe to PATH`**（把 Python 加入环境变量）。新手 90% 的安装问题都出在没勾这个。
+   - ⚠️ 在第一个界面**务必勾选底部的 `Add python.exe to PATH`**（把 Python 加入环境变量）。新手最常见的安装失败原因之一就是没勾这个。
    - 然后点 **Install Now**。
 4. 等待安装完成，点 Close。
 

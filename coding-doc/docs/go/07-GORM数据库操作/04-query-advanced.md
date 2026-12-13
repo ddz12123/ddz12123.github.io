@@ -11,8 +11,12 @@ db.DB.Select("id", "username").Find(&users)
 
 db.DB.Select([]string{"id", "username"}).Find(&users) // 切片写法也行
 
-// 还能写 SQL 表达式
-db.DB.Select("COALESCE(nickname, username) AS display_name").Find(&users)
+// 还能写 SQL 表达式（表达式结果要接进自定义结构体，塞不回 User 模型，所以这里用 Scan + 自定义 dest）
+type displayRow struct {
+    DisplayName string `gorm:"column:display_name"`
+}
+var displayRows []displayRow
+db.DB.Select("COALESCE(nickname, username) AS display_name").Scan(&displayRows)
 
 // 排除某列（比如不把密码捞出来）
 db.DB.Omit("password").Find(&users)
@@ -68,11 +72,11 @@ db.DB.Model(&model.User{}).Where("status = ?", 1).Count(&total)
 // SELECT count(*) FROM `users` WHERE status = 1
 
 var ids []uint
-db.DB.Model(&model.Role{}).Where("status = ?", 1).Pluck("id", &ids)
-// SELECT `id` FROM `roles` WHERE status = 1 —— 把一列抽进切片
+db.DB.Model(&model.Role{}).Pluck("id", &ids)
+// SELECT `id` FROM `roles` —— 把一列抽进切片（Role 模型没有 status 字段，这里就不加这个条件了）
 ```
 
-> 计数/抽列前要 `Model(&X{})` **指明表**，否则 GORM 不知道从哪张表查。
+> 计数/抽列前要用 `Model(&X{})` 或 `Table("表名")` **指明表**，否则 GORM 不知道从哪张表查。
 
 ## 五、分组聚合：Group / Having + Scan
 
@@ -85,7 +89,7 @@ type Row struct {
 }
 
 rows := []Row{}
-db.DB.Model(&model.UserRole{}).
+db.DB.Table("user_roles").
     Select("role_id, COUNT(*) AS cnt").
     Group("role_id").
     Having("COUNT(*) > ?", 5).
@@ -126,8 +130,8 @@ result := db.DB.FindInBatches(&users, 100, func(tx *gorm.DB, batch int) error {
 子查询：把一个 GORM 查询当参数塞进 `Where`，**注意要用 `IN (?)`**：
 
 ```go
-// WHERE id IN (SELECT id FROM roles WHERE status = 1)
-db.DB.Where("id IN (?)", db.DB.Model(&model.Role{}).Select("id").Where("status = ?", 1)).Find(&users)
+// WHERE id IN (SELECT id FROM users WHERE status = 1)
+db.DB.Where("id IN (?)", db.DB.Model(&model.User{}).Select("id").Where("status = ?", 1)).Find(&users)
 ```
 
 参数一多，`?` 的顺序容易数错，可以用命名参数：
@@ -207,7 +211,7 @@ db.DB.Model(&model.User{}).Where("status = ?", 1).Pluck("id", &ids)
 
 - `Select`/`Omit` 控制查哪些列，能写 SQL 表达式
 - `Order` 拼接排序、`Limit/Offset` 分页（`offset = (page-1)*pageSize`），列表接口 = 一页数据 + 一个总数
-- `Count`/`Pluck` 前必须 `Model(&X{})` 指明表
+- `Count`/`Pluck` 前必须用 `Model(&X{})` 或 `Table("表名")` 指明表
 - 聚合统计用 `Group/Having + Scan` 接自定义结构体，别名对上字段名
 - `Order` 参数原样进 SQL，用户输入要白名单
 - 子查询记得 `IN (?)`，参数多用命名参数

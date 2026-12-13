@@ -21,7 +21,7 @@ Go 的设计哲学：
 ```
 ch := make(chan int)
       ↑         ↑
-      make——channel 必须用 make 创建；只声明不创建是 nil 通道，收发永久卡死
+      make——channel 必须用 make 创建；只声明不创建是 nil 通道，单独收发会永久阻塞（但放进 select 时该分支永不就绪，常被用来“禁用”某个分支，见第六节）
                 元素类型——通道里只能装这一种类型
 ```
 
@@ -214,7 +214,7 @@ func main() {
 接收完毕
 ```
 
-从已 close 的 channel 接收，会立即返回零值：
+从已 close 的 channel 接收：**先把缓冲里剩下的值按序取完，取空后才立即返回零值**（带缓冲的 channel 里只发了 1、2 就 close，接收依次得到 1、2、0，不会跳过缓冲数据）：
 
 ```go
 ch := make(chan int)
@@ -222,7 +222,7 @@ close(ch)
 v, ok := <-ch    // v=0（int 的零值），ok=false —— 通道已关闭且取空
 ```
 
-> ⚠️ close 只能由**发送方**调用一次：向已关闭的 channel 发送 → panic。从已关闭的 channel 接收则安全，立刻返回元素类型的零值（`ok == false` 表示已关闭且取空）。另外，**不 close 也不会泄漏**（channel 会被垃圾回收），只有接收方需要知道"数据发完了"时才必须 close。
+> ⚠️ close 只能由**发送方**调用一次：向已关闭的 channel 发送 → panic。从已关闭的 channel 接收则安全：缓冲取空后立刻返回零值（`ok == false` 表示已关闭且取空）。另外，**不 close 也不会泄漏**（channel 会被垃圾回收），只有接收方需要知道"数据发完了"时才必须 close。
 
 ## 六、select：同时守着几个通道
 
@@ -237,7 +237,7 @@ case msg := <-ch2:    ← 分支二：守着 ch2，ch2 先来数据就执行我
 }
 ```
 
-读作：**同时监听所有 case 里的通道，哪个先就绪走哪个，一次只走一个**。select 就是 channel 版的 switch。
+读作：**同时监听所有 case 里的通道，哪个先就绪走哪个，一次只走一个**（多个同时就绪时由运行时**随机选一个**，不按书写顺序，别指望先写的 case 有优先级）。select 就是 channel 版的 switch。
 
 ### 例子
 
@@ -305,7 +305,7 @@ chan<- int    只写通道：箭头指向 chan，数据只能流进——只能�
 在只读通道上发送，直接编译报错：
 
 ```text
-invalid operation: cannot send to receive-only channel jobs (variable of type <-chan int)
+invalid operation: cannot send to receive-only channel <-chan int jobs (variable of type <-chan int)
 ```
 
 方向限制把"误用通道方向"从运行时事故提前成**编译错误**。典型用法见 八 的工作池：worker 只读 jobs、只写 results。
@@ -403,7 +403,7 @@ func main() {
 | `fatal error: all goroutines are asleep - deadlock!` | 收/发永远等不到配对的另一方，全体卡死 | 最常见：忘了用 `go` 启动发送方/接收方；或 for range 一个不 close 的 channel——发送完记得 `close(ch)` |
 | `panic: send on closed channel` | 往已经关闭的 channel 里塞数据 | close 只能由**发送方**调用一次；发完数据再 close，之后绝不发送 |
 | `panic: close of closed channel` | 同一个 channel close 了两次 | 只在发送方 close 一次；多处收尾时改用单独的 done channel 协调 |
-| `var ch chan int` 忘了 make，程序卡死无任何输出 | 这是 nil channel：收发都会**永久阻塞** | 声明+创建一步到位：`ch := make(chan int)` |
+| `var ch chan int` 忘了 make，程序卡死无任何输出 | 这是 nil channel：单独收发都会**永久阻塞**（放进 select 时则该分支永不就绪） | 声明+创建一步到位：`ch := make(chan int)` |
 
 ## 练习
 
@@ -468,7 +468,7 @@ func main() {
 
 **3.** 超时 1 秒、数据 2 秒才到：1 秒时 `time.After` 先就绪，走**超时分支**，打印"超时了，不等了！"；改成 3 秒：2 秒时数据先到，走**结果分支**，正常拿到数据。select 哪个分支先就绪走哪个——这就是超时控制的全部原理。
 
-**4.** 把工人循环改成 `w <= 5`、任务循环改成 `j <= 20`。观察输出：20 个任务被 5 个工人瓜分，谁抢到几个由调度决定；总耗时约 20/5 × 100ms = 400ms；结果总和恒为 2×(1+2+...+20) = **420**——并发改变速度，不改变结果。
+**4.** 把工人循环改成 `w <= 5`、任务循环改成 `j <= 20`，并记得把 `results` 缓冲同步改大（容量至少 20，如 `make(chan int, 20)`）——原示例主 goroutine 是先 `wg.Wait()` 再收结果，20 个结果只给 10 格缓冲时第 11 个结果起 worker 就会全部卡在发送上死锁（可亲手把缓冲改回 10 跑一次看看）。改对后观察：20 个任务被 5 个工人瓜分，谁抢到几个由调度决定；总耗时约 20/5 × 100ms = 400ms；结果总和恒为 2×(1+2+...+20) = **420**——并发改变速度，不改变结果。
 
 </details>
 

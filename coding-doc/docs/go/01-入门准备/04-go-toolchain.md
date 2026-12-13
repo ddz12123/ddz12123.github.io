@@ -91,9 +91,9 @@ require 是固定关键字
                                版本号 —— 用哪一版
 ```
 
-读作：本项目依赖 github.com/fatih/color，版本 v1.16.0。
+读作：本项目依赖 github.com/fatih/color，版本以你运行 `go get` 时装到的为准（这里的 v1.16.0 是成文时的示例版本）。
 
-同时会生成 `go.sum` 文件（记录依赖的校验和，防止被篡改）。**这两个文件都不要手动编辑，也不要删除**，提交代码时要一起提交。
+同时会生成 `go.sum` 文件（记录依赖的校验和，防止被篡改）。**新手阶段这两个文件都别手改、别删**（改依赖用 `go get` / `go mod tidy` 等命令；`go.mod` 本身用 `go mod edit` 是官方支持的操作，但手改版本号很容易把项目弄坏，提交代码时两个文件一起带上）。
 
 ### 体验第三方库
 
@@ -138,7 +138,11 @@ go install golang.org/x/tools/cmd/goimports@latest   # 装一个自动整理 imp
 
 以后每次开新项目，流程都是固定的三步：
 
-1. `mkdir myproject && cd myproject` —— 创建目录并进入
+1. 创建目录并进入（分两行执行最稳妥；Windows PowerShell 5.1 不支持 `&&` 连接符，PowerShell 7、cmd、macOS/Linux 可以）：
+   ```bash
+   mkdir myproject
+   cd myproject
+   ```
 2. `go mod init myproject` —— 初始化模块，生成 go.mod
 3. 新建 `main.go`，开始写代码
 
@@ -164,7 +168,7 @@ go vet ./...   # 静态检查，找出可疑代码（比如格式化占位符用
 | 现象 | 原因 | 解决 |
 |------|------|------|
 | `no required module provides package ...` | 代码 import 了包，但 go.mod 里没有依赖记录 | 运行 `go mod tidy`，或按报错提示 `go get` |
-| 手动编辑 go.mod、删除 go.sum | 误以为是普通配置文件 | 两个文件都不手编、不删除，提交代码时一起带上 |
+| 手改 go.mod 里的版本号、删除 go.sum | 用普通文本编辑的习惯硬改配置文件 | 改依赖一律用 `go get`/`go mod tidy`/`go mod edit` 命令，go.sum 别删；提交代码时两个文件一起带上 |
 | 混淆 go get 与 go install | 两者用途不同 | `go get` 装项目依赖；`go install` 装全局命令行工具 |
 | 依赖下载失败 | GOPROXY 未配置国内镜像 | 见 1.2 节的 GOPROXY 配置 |
 
