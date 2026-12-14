@@ -1,7 +1,7 @@
 # 4.2 接口
 
 
-## 一、从一个问题开始：参数类型写什么
+## 一、参数类型写什么
 
 用上一节的方法写个动物园：
 
@@ -22,7 +22,7 @@ func makeSound(d Dog) { fmt.Println(d.Speak()) }   // 只能收狗
 
 Dog 和 Cat 明明**都会 `Speak()`**，但它们是两个类型，Go 的静态类型检查（2.1 讲的）不允许一个参数两头收。需要一种类型表达：**"参数是什么类型我不在乎，只要有 `Speak() string` 方法"**——这就是**接口（interface）**：只声明"要会哪些方法"的类型。
 
-## 二、先看一个能跑的接口程序，再拆它的定义
+## 二、一个能跑的接口程序
 
 ```go
 package main
@@ -64,20 +64,19 @@ type Speaker interface {
 }
 ```
 
-读作：**定义一个叫 Speaker 的接口，要求实现者必须有一个 Speak 方法、返回 string**。
 
 - 结构体定义"有哪些**字段**"（长什么样），接口定义"有哪些**方法**"（会干什么）
 
 ## 三、隐式实现：Go 接口的灵魂
 
-注意上面的代码里没有任何"我实现了 Speaker"的声明——**一个类型拥有接口要求的全部方法，它就自动实现了这个接口**。Go 没有 `implements` 关键字（对比 Java 要写 `class Dog implements Speaker`）。这叫**鸭子类型**：走起来像鸭子、叫起来像鸭子，那它就是鸭子——不需要出生时登记为鸭子。
+注意上面的代码里没有任何"我实现了 Speaker"的声明——**一个类型拥有接口要求的全部方法，它就自动实现了这个接口**。Go 没有 `implements` 关键字（对比 Java 要写 `class Dog implements Speaker`）。这叫**鸭子类型**：行为符合即视为该类型，不需要显式声明。
 
 隐式实现带来两个实际好处：
 
 - **可以让别人的类型实现你的接口**：对方库代码一行不改，方法对得上就行
 - **先写具体类型、后抽接口**：不用一开始设计继承树，代码自然演进
 
-> ⚠️ **指针接收者的坑**：如果 `Speak()` 定义成 `func (d *Dog) Speak()`，那么只有 `*Dog` 实现了 Speaker，`Dog` 没有——`makeSound(Dog{...})` 会编译报错 `Dog does not implement Speaker`。**遇到 does not implement 报错，先试试把 `x` 换成 `&x`**。这也是上一节"同一类型接收者要统一"的真正原因。
+> **指针接收者的坑**：如果 `Speak()` 定义成 `func (d *Dog) Speak()`，那么只有 `*Dog` 实现了 Speaker，`Dog` 没有——`makeSound(Dog{...})` 会编译报错 `Dog does not implement Speaker`。**遇到 does not implement 报错，先试试把 `x` 换成 `&x`**。这也是上一节"同一类型接收者要统一"的真正原因。
 
 ## 四、接口变量：一个盒子，装各种实现者
 
@@ -90,9 +89,8 @@ var s Speaker
     s —— 接口变量，一个盒子；零值是 nil（什么都没装）
 ```
 
-读作：声明一个 Speaker 类型的变量 s，之后任何实现了 Speaker 的值都能赋给它。
 
-> ⚠️ **nil 接口 ≠ 装着 nil 的接口（typed nil 陷阱）**：`var s Speaker` 是真 nil（`s == nil` 为 true）；但 `var d *Dog = nil` 后 `var s Speaker = d`，此时 `s == nil` 是 **false**——接口里装的是“类型信息 + nil 值”，盒子并不空。同理函数返回 `(*MyError)(nil)` 转成 error 后，`err != nil` 会是 true。判断接口/错误是否为 nil 之前，先确认装进去的到底是不是真 nil。
+> **nil 接口 ≠ 装着 nil 的接口（typed nil 陷阱）**：`var s Speaker` 是真 nil（`s == nil` 为 true）；但 `var d *Dog = nil` 后 `var s Speaker = d`，此时 `s == nil` 是 **false**——接口里装的是“类型信息 + nil 值”，盒子并不空。同理函数返回 `(*MyError)(nil)` 转成 error 后，`err != nil` 会是 true。判断接口/错误是否为 nil 之前，先确认装进去的到底是不是真 nil。
 
 ```go
 var s Speaker
@@ -136,11 +134,11 @@ x = []int{1, 2, 3}      // 都合法
 
 `fmt.Println` 能打印任何东西，看签名就懂：`func Println(a ...any)`。
 
-> ⚠️ 装进 any 的值会"失忆"：原类型的方法、运算全用不了。`x = 42` 之后 `x + 1` 编译报错 `invalid operation`——编译器只知道 x 是 any，不知道里面是 int。想用，先类型断言取出来（见 六）。
+> 装进 any 的值会"失忆"：原类型的方法、运算全用不了。`x = 42` 之后 `x + 1` 编译报错 `invalid operation`——编译器只知道 x 是 any，不知道里面是 int。想用，先类型断言取出来（见 六）。
 
 ## 六、类型断言：从接口里取回具体类型
 
-先拆解这个语法：
+语法：
 
 ```
 v, ok := x.(T)
@@ -151,7 +149,6 @@ v —— 取出来的值，类型就是 T
             想取出的具体类型 —— "我确定 x 里装的就是 T"
 ```
 
-读作：**从 x 里取出 T 类型的值，用 ok 告诉我猜没猜对**。
 
 三种写法：
 
@@ -222,7 +219,7 @@ type error interface {
 }
 ```
 
-从 2.5 用到现在的 `error`，真身就是个单方法接口——任何有 `Error() string` 方法的类型都能当错误用。下一节整节展开。
+从 2.5 用到现在的 `error`，真身就是个单方法接口——任何有 `Error() string` 方法的类型都能当错误用，详见 4.3。
 
 **io.Reader / io.Writer**——IO 世界的通用插座：
 
@@ -269,5 +266,3 @@ type Reader interface {
 - 接口变量内部存 **(具体类型, 具体值)**，装谁就调谁的方法（多态）
 - 空接口 `any` 能装一切值，但装进去就"失忆"；取回具体类型用 **comma ok 断言** `v, ok := x.(T)`，多类型分支用 type switch
 - 接口要小；先具体后抽象；接受接口、返回结构体
-
-下一节：[4.3 错误处理](03-error-handling.md)

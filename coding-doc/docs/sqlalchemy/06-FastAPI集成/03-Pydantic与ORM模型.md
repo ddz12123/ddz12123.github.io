@@ -147,7 +147,7 @@ def update_user(user_id: int, data: UserUpdate, db: DbSession):
     return user
 ```
 
-> 💡 为什么不用 `exclude_none`？如果某字段业务上允许"清空为 null"，客户端显式传 `"nickname": null` 与"根本没传 nickname"是两种意图。`exclude_unset` 能区分，`exclude_none` 不能。
+> 为什么不用 `exclude_none`？如果某字段业务上允许"清空为 null"，客户端显式传 `"nickname": null` 与"根本没传 nickname"是两种意图。`exclude_unset` 能区分，`exclude_none` 不能。
 
 ## 六、嵌套 Schema：返回带关系的数据
 
@@ -174,7 +174,7 @@ def get_user_detail(user_id: int, db: DbSession):
     return user      # posts 关系自动逐个转成 PostOut
 ```
 
-> ⚠️ 记得 `selectinload` 预加载！Pydantic 转换时会访问 `user.posts`——不预加载轻则触发 N+1，异步下直接报错（4.4 / 5.4 节的知识在这里闭环了）。
+> 记得 `selectinload` 预加载！Pydantic 转换时会访问 `user.posts`——不预加载轻则触发 N+1，异步下直接报错（4.4 / 5.4 节的知识在这里闭环了）。
 
 ## 📝 本节小结
 

@@ -1,39 +1,35 @@
 # 5.2 中间件与 CORS
 
-本章目标：理解中间件的概念，解决前端联调必遇的 CORS 跨域问题，并写一个请求日志中间件。本章较短，但 CORS 部分实战中 100% 会用到。
+中间件（Middleware）是包在所有接口外面的一层处理逻辑，每个请求都会经过它。跨域处理、请求日志、响应压缩都由中间件实现。CORS 是浏览器同源策略下的跨域许可声明，FastAPI 用 `CORSMiddleware` 提供。
 
-## 1. 什么是中间件
+## 1. 中间件的执行顺序
 
-中间件（Middleware）是一层「包在所有接口外面」的处理逻辑，**每个请求都会经过它**：
-
-```
+```text
 请求 → 中间件A前半 → 中间件B前半 → 接口函数 → 中间件B后半 → 中间件A后半 → 响应
 ```
 
 典型用途：跨域处理、请求日志、统计耗时、全局限流、压缩响应。
 
-和依赖注入的区别：依赖是「接口按需声明」，中间件是「无差别拦截所有请求」。
+与依赖注入的区别：依赖由接口按需声明，中间件无差别拦截所有请求。
 
-## 2. CORS：前端联调必过的坎
+## 2. CORS：跨域请求
 
 ### 现象
 
-前端同事用 `http://localhost:5173`（Vite 开发服务器）调你的 `http://localhost:8000` 接口，浏览器控制台报错：
+前端在 `http://localhost:5173`（Vite 开发服务器）调用 `http://localhost:8000` 的接口，浏览器控制台报错：
 
-```
+```text
 Access to fetch at 'http://localhost:8000/posts' from origin 'http://localhost:5173'
 has been blocked by CORS policy...
 ```
 
 ### 原因
 
-浏览器的**同源策略**：网页默认只能请求「协议+域名+端口」都相同的地址。跨域请求需要**服务器明确声明允许**——这个声明机制就是 CORS（跨域资源共享）。
+浏览器的同源策略：网页只能请求「协议 + 域名 + 端口」都相同的地址。跨域请求需要服务器明确声明允许，这个声明机制就是 CORS（跨域资源共享）。
 
-注意：这是浏览器的安全机制。curl、Postman、后端之间调用都不受影响，所以「Postman 能通、前端不通」几乎必是 CORS 问题。
+同源策略是浏览器的安全机制，curl、Postman、后端之间的调用都不受影响。「Postman 能通、前端不通」基本都是 CORS 问题。
 
 ### 解决：CORSMiddleware
-
-在 `app/main.py` 中：
 
 ```python
 from fastapi.middleware.cors import CORSMiddleware
@@ -50,16 +46,12 @@ app.add_middleware(
 )
 ```
 
-参数说明：
-
-- `allow_origins`：允许哪些来源访问。**开发时图省事可以写 `["*"]`（允许所有），但生产环境必须列明具体域名**；且 `allow_credentials=True` 时规范禁止用 `*`
-- `allow_methods` / `allow_headers`：一般 `["*"]` 即可
-
-配置好后，前端的跨域请求就能正常返回了。
+- `allow_origins`：允许的来源。开发时可写 `["*"]`，生产环境必须列明具体域名；`allow_credentials=True` 时规范禁止使用 `*`。
+- `allow_methods` / `allow_headers`：一般 `["*"]` 即可。
 
 ## 3. 自定义中间件：请求日志
 
-用 `@app.middleware("http")` 装饰器写一个记录每个请求耗时的中间件：
+用 `@app.middleware("http")` 装饰器记录每个请求的耗时：
 
 ```python
 import logging
@@ -75,7 +67,7 @@ logging.basicConfig(level=logging.INFO)
 async def log_requests(request: Request, call_next):
     start = time.perf_counter()
 
-    response = await call_next(request)   # ← 调用后续处理（其他中间件和接口）
+    response = await call_next(request)   # 调用后续处理（其他中间件和接口）
 
     elapsed_ms = (time.perf_counter() - start) * 1000
     logger.info(
@@ -88,19 +80,19 @@ async def log_requests(request: Request, call_next):
     return response
 ```
 
-结构固定：`call_next(request)` 之前的代码在请求阶段执行，之后的代码在响应阶段执行。重启后每个请求都会打印：
+`call_next(request)` 之前的代码在请求阶段执行，之后的代码在响应阶段执行。重启后每个请求打印一行：
 
-```
+```text
 INFO:app.access:GET /posts → 200 (12.3ms)
 INFO:app.access:POST /login → 401 (45.6ms)
 ```
 
-> 中间件必须用 `async def`。里面别做耗时的同步操作。
+中间件必须用 `async def`，内部不做耗时同步操作。
 
-## 4. 常用现成中间件（了解）
+## 4. 常用现成中间件
 
 ```python
-# 响应压缩：大 JSON 自动 gzip，前端加载更快
+# 响应压缩：大 JSON 自动 gzip
 from fastapi.middleware.gzip import GZipMiddleware
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
@@ -112,29 +104,27 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["api.example.com"])
 ```
 
-### 用 curl 亲眼看到 Gzip 生效
+### 验证 Gzip 生效
 
-中间件加了不等于生效了，实测是习惯。先发几篇文章，让 `/posts` 的响应超过 `minimum_size` 的 1000 字节，然后：
+先发几篇文章，让 `/posts` 的响应超过 `minimum_size` 的 1000 字节，然后：
 
 ```bash
-# 1) 不声明支持 gzip：拿到的是原始 JSON
+# 1) 不声明支持 gzip：拿到原始 JSON
 curl -s http://127.0.0.1:8000/posts -o /dev/null -w "%{size_download} bytes\n"
 # 9742 bytes
 
 # 2) 请求头声明接受 gzip，-I 只看响应头
 curl -H "Accept-Encoding: gzip" -I http://127.0.0.1:8000/posts
 # HTTP/1.1 200 OK
-# content-encoding: gzip        ← 关键证据：压缩已生效
-# content-length: 1287          ← 压缩后只剩原来的一小部分
+# content-encoding: gzip        ← 压缩已生效
+# content-length: 1287          ← 压缩后的长度
 ```
 
-注意这是一场「协商」：客户端用 `Accept-Encoding: gzip` 声明自己支持，服务端才会压缩；响应小于 `minimum_size` 时也不会压（压不了几字节，白费 CPU）。浏览器发请求默认就带这个头，所以线上用户自动受益，前端一行代码都不用改。
+压缩需要双方协商：客户端用 `Accept-Encoding: gzip` 声明支持，服务端才压缩；响应小于 `minimum_size` 时不压缩（收益不足）。浏览器请求默认带这个头，前端代码无需修改。
 
 ## 本章小结
 
-- 中间件包裹所有请求，适合日志、跨域、压缩等横切逻辑
-- 前端浏览器调不通、Postman 能通 → 九成是 CORS，加 `CORSMiddleware` 解决
-- 生产环境 `allow_origins` 必须写具体域名，不能用 `*`
-- 自定义中间件的固定模板：处理前逻辑 → `await call_next(request)` → 处理后逻辑
-
-下一章：[5.3 数据库迁移（Alembic）](03-数据库迁移Alembic.md)
+- 中间件包裹所有请求，适合日志、跨域、压缩等横切逻辑。
+- 前端浏览器调不通、Postman 能通，基本是 CORS，加 `CORSMiddleware` 解决。
+- 生产环境 `allow_origins` 必须写具体域名，不能用 `*`。
+- 自定义中间件模板：处理前逻辑 → `await call_next(request)` → 处理后逻辑。

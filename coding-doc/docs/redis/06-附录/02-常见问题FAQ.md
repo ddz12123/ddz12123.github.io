@@ -25,7 +25,7 @@ Redis 设置了密码。连接时带上：`redis-cli -a 密码`，或连上后�
 
 按顺序排查四件事：
 
-1. 配置文件 `bind 127.0.0.1` → 只允许本机，需改为 `bind 0.0.0.0`（⚠️ 必须同时设密码）
+1. 配置文件 `bind 127.0.0.1` → 只允许本机，需改为 `bind 0.0.0.0`（必须同时设密码）
 2. `protected-mode yes` 且无密码时会拒绝远程连接 → 设置 `requirepass`
 3. 服务器防火墙 / 云安全组没放行 6379 端口
 4. Docker 启动时忘了 `-p 6379:6379` 端口映射
@@ -62,7 +62,7 @@ Redis 设置了密码。连接时带上：`redis-cli -a 密码`，或连上后�
 1. 先找原因：`redis-cli --bigkeys` 找大 key；`info keyspace` 看 key 数量
 2. 大概率是**大量 key 没设过期时间**——养成 set 带 EX 的习惯
 3. 配置兜底：`maxmemory 2gb` + `maxmemory-policy allkeys-lru`
-4. ⚠️ 不要在生产直接 `flushall`
+4. 不要在生产直接 `flushall`
 
 ### Q10：怎么查看 Redis 里所有的 key？有图形化工具吗？
 

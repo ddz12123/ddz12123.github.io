@@ -1,10 +1,10 @@
 # 02 安装 Jenkins
 
-本章用 **Docker Compose** 安装 Jenkins——正好把前面学的 Compose 知识用上，装、升级、迁移都比裸装省心。
+用 **Docker Compose** 安装 Jenkins：镜像版本、数据卷、升级方式都由 `compose.yaml` 管理。
 
 ## 1. 准备工作
 
-- 一台 2 核 4G 以上的 Linux 服务器（Jenkins 是 Java 程序，比较吃内存，1G 的机器会很挣扎）
+- 一台 2 核 4G 以上的 Linux 服务器（Jenkins 基于 Java，内存占用较高，1G 内存构建易失败）
 - 已安装 Docker 与 Compose（回看 [安装Docker](../01-Docker基础/02-安装Docker.md)）
 
 ## 2. 用 Compose 启动 Jenkins
@@ -40,15 +40,15 @@ docker compose up -d
 docker compose logs -f jenkins   # 观察启动日志
 ```
 
-日志刷一阵子后看到这一行，就是启动完成的「成功标志」，可以去开浏览器了（Ctrl+C 只是退出日志跟踪，不影响容器）：
+日志中出现下面这一行即启动完成（Ctrl+C 只退出日志跟踪，不影响容器）：
 
 ```text
 jenkins  | Jenkins is fully up and running
 ```
 
-> 两个挂载解释一下：
-> - `jenkins_home` 是 Jenkins 的全部家当（配置、插件、任务、历史记录），挂出来后容器随便删，数据不丢
-> - `docker.sock` 让容器里的 Jenkins 可以指挥宿主机的 Docker 构建镜像，即「Docker outside of Docker」，个人和小团队最常用的玩法
+> 两个挂载的作用：
+> - `jenkins_home` 存 Jenkins 的全部配置、插件、任务与历史记录，挂出来后删除容器不影响数据
+> - `docker.sock` 让容器里的 Jenkins 调用宿主机的 Docker 构建镜像，即 Docker outside of Docker；个人与小团队常用这种装法
 
 ## 3. 初始化设置
 
@@ -69,7 +69,7 @@ $ docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 
 **第 2 步：装插件。** 选「**安装推荐的插件**」，等它装完（取决于网络，可能要几分钟）。
 
-> **高频坑：插件下载慢 / 装一半失败。** 默认更新源在国外，国内服务器经常转圈甚至超时报错。把 Update Site 换成清华镜像源再装：`Manage Jenkins → Plugins → Advanced Settings → Update Site`，URL 改为
+> **常见问题：插件下载慢或安装中途失败。** 默认更新源在国外，国内服务器常超时报错。把 Update Site 换成清华镜像源再装：`Manage Jenkins → Plugins → Advanced Settings → Update Site`，URL 改为
 >
 > ```text
 > https://mirrors.tuna.tsinghua.edu.cn/jenkins/updates/current/update-center.json
@@ -77,7 +77,7 @@ $ docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 >
 > 保存（Submit）后按提示重启 Jenkins，再回来重试安装，速度会快很多。
 
-**第 3 步：创建管理员账号。** 设置自己的用户名密码，别用 admin/123456。
+**第 3 步：创建管理员账号。** 设置管理员用户名与强密码，不要用 admin/123456。
 
 ## 4. 补装常用插件
 
@@ -95,14 +95,14 @@ $ docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 
 ## 5. 配置凭据（Credentials）
 
-后面部署要连服务器、拉私有仓库，先把钥匙放进保险柜。
+后续部署要连服务器、拉私有仓库，先把这些敏感信息存成凭据。
 
 位置：`Manage Jenkins → Credentials → System → Global credentials → Add Credentials`
 
 ### 5.1 服务器 SSH 私钥（部署用）
 
 - **Kind**：SSH Username with private key
-- **ID**：`deploy-server`（流水线里靠这个 ID 引用，起个好记的）
+- **ID**：`deploy-server`（流水线里按这个 ID 引用）
 - **Username**：登录服务器的用户，如 `root`
 - **Private Key**：勾选 Enter directly，粘贴私钥全文
 
@@ -129,7 +129,7 @@ $ docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 
 GitLab 同理（装 GitLab 插件后，Webhook 地址是 `/project/任务名`）。
 
-> **Jenkins 在内网、GitHub 够不着怎么办？** 用轮询代替：任务配置里勾选「Poll SCM」，日程表填 `H/2 * * * *`（每 2 分钟检查一次仓库有没有新提交）。不如 Webhook 及时，但内网环境最省事。
+> Jenkins 在内网、GitHub 无法回调时，用轮询代替：任务配置里勾选「Poll SCM」，日程表填 `H/2 * * * *`（每 2 分钟检查一次仓库有无新提交）。不如 Webhook 及时，内网环境可用。
 
 ## 7. 升级与备份
 
@@ -146,7 +146,5 @@ tar czf jenkins-backup-$(date +%F).tar.gz jenkins_home/
 - 用 Compose 装 Jenkins：数据挂 `jenkins_home`，挂 `docker.sock` 让它能构建镜像
 - 初始化三步：解锁密码 → 推荐插件 → 建管理员
 - 必装插件：SSH Agent、NodeJS、Docker Pipeline
-- 凭据里放好两把钥匙：服务器 SSH 私钥（`deploy-server`）、Git 凭据（`git-cred`）
-- 触发方式：能用 Webhook 用 Webhook，内网用 Poll SCM 兜底
-
-环境就绪，下一章学写 Jenkinsfile：[03-流水线基础](03-流水线基础.md)
+- 凭据里配两项：服务器 SSH 私钥（`deploy-server`）、Git 凭据（`git-cred`）
+- 触发方式：优先 Webhook，内网环境用 Poll SCM

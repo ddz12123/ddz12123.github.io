@@ -155,7 +155,7 @@ async with AsyncSessionLocal() as session:
     print(user.posts)      # ✅ 已预加载，纯内存访问
 ```
 
-> 💡 副作用是好事：异步逼着你写出没有 N+1 问题的代码。
+> 副作用是好事：异步逼着你写出没有 N+1 问题的代码。
 
 ## 五、该选同步还是异步？
 

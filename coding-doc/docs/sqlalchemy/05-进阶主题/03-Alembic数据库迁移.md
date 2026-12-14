@@ -4,7 +4,6 @@
 
 ## 一、迁移是什么？
 
-**迁移（Migration）= 数据库结构的版本管理**，相当于"数据库界的 Git"：
 
 - 每次表结构变更（加字段、建新表、改类型…）生成一个**迁移脚本**
 - 脚本按顺序串成一条版本链，可以**升级（upgrade）**也可以**回滚（downgrade）**
@@ -55,7 +54,7 @@ target_metadata = Base.metadata
 
 这样 Alembic 才能对比"模型定义"和"数据库现状"的差异，自动生成迁移脚本。
 
-> ⚠️ 如果报 `ModuleNotFoundError`，在 env.py 顶部加上项目路径：
+> 如果报 `ModuleNotFoundError`，在 env.py 顶部加上项目路径：
 > ```python
 > import sys, os
 > sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
@@ -135,7 +134,7 @@ alembic current                             # 查看数据库当前版本
 alembic history                             # 查看版本链
 ```
 
-> 💡 Alembic 在数据库里建了一张 `alembic_version` 表记录当前版本号，靠它知道"这个库升到哪了、还差哪些脚本要跑"。
+> Alembic 在数据库里建了一张 `alembic_version` 表记录当前版本号，靠它知道"这个库升到哪了、还差哪些脚本要跑"。
 
 ## 五、autogenerate 的边界（为什么要人工检查）
 
@@ -150,7 +149,7 @@ alembic history                             # 查看版本链
 
 所以**第②步"人工检查脚本"不是走过场**，尤其看到 `drop_column` 时要警惕是不是改名被误判了。
 
-> ⚠️ SQLite 对 `ALTER TABLE` 支持很弱（不能删列、不能改列类型等），复杂迁移在 SQLite 上可能失败——需要在 env.py 的 `context.configure(...)` 里加 `render_as_batch=True` 开启"batch 模式"（Alembic 用建新表→拷数据→换名的方式模拟）。MySQL/PostgreSQL 没有这个问题。
+> SQLite 对 `ALTER TABLE` 支持很弱（不能删列、不能改列类型等），复杂迁移在 SQLite 上可能失败——需要在 env.py 的 `context.configure(...)` 里加 `render_as_batch=True` 开启"batch 模式"（Alembic 用建新表→拷数据→换名的方式模拟）。MySQL/PostgreSQL 没有这个问题。
 
 ## 六、有了 Alembic 之后，create_all 还要吗？
 
@@ -176,4 +175,3 @@ alembic history                             # 查看版本链
 - autogenerate 识别不了"改名"（会当成删+加），务必人工审查
 - 迁移脚本进 Git，部署前先 upgrade
 
-下一节 → [5.4 异步 SQLAlchemy](04-异步SQLAlchemy.md)

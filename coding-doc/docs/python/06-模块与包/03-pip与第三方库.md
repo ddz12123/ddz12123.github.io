@@ -13,11 +13,11 @@ pip list                    # 查看已安装的所有库
 pip install requests==2.31.0   # 安装指定版本
 ```
 
-> 💡 Linux 上如果报 `externally-managed-environment`，说明系统 Python 被保护了：先按 6.4 节创建并激活虚拟环境，再安装。
+> 说明：Linux 上如果报 `externally-managed-environment`，说明系统 Python 被保护了：先按 6.4 节创建并激活虚拟环境，再安装。
 
-> ⚠️ 新手高频错误：在 Python 交互模式（`>>>` 提示符）里输 `pip install`，会报 SyntaxError。pip 命令要在**系统终端**里执行。
+> 注意：新手高频错误：在 Python 交互模式（`>>>` 提示符）里输 `pip install`，会报 SyntaxError。pip 命令要在**系统终端**里执行。
 
-> ⚠️ **Windows 头号坑：提示 `'pip' 不是内部或外部命令`。**
+> **Windows 头号坑：提示 `'pip' 不是内部或外部命令`。**
 >
 > 原因：pip 的路径没配进环境变量 PATH，或电脑装了多个 Python 互相打架。万能解法：用 `python -m pip install 库名` 代替 `pip install 库名`——意思是"用当前这个 Python 自带的 pip"，保证装到正确的地方。这招同时能避开下面"装了库却还报 No module named"的问题。
 
@@ -70,5 +70,3 @@ print(len(resp.text))       # 网页源代码的长度
 - `pip install 库名` 安装第三方库，命令在终端执行
 - 国内用户先换镜像源
 - `No module named xxx` = 缺库，装上即可
-
-下一节：[6.4 虚拟环境](04-虚拟环境.md)

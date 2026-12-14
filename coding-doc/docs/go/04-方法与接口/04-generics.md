@@ -1,7 +1,7 @@
 # 4.4 泛型入门
 
 
-## 一、引入：同一个函数抄了三遍
+## 一、同一个函数抄了三遍
 
 写"返回两数中较大者"，每种类型都得抄一遍：
 
@@ -37,7 +37,6 @@ func Max[T int | float64](a, b T) T {
 }
 ```
 
-读作：**定义泛型函数 Max，T 是类型占位符，只能在 int 和 float64 里选；两个参数和返回值都是 T**。
 
 ```go
 package main
@@ -64,7 +63,7 @@ func main() {
 
 ## 三、类型约束：T 不能无法无天
 
-方括号里 T 后面那部分叫**约束（constraint）**，规定 T 的取值范围——说人话：约束就是"T 的准入名单"。三种常用约束从松到紧：
+方括号里 T 后面那部分叫**约束（constraint）**，规定 T 的取值范围——约束即 T 的取值范围。三种常用约束从松到紧：
 
 | 约束 | 含义 | 函数体里 T 能干什么 |
 |------|------|------|
@@ -76,7 +75,7 @@ func main() {
 
 ```go
 func Max[T any](a, b T) T {
-    if a > b {        // ❌ 编译错误：T 可能是切片、结构体…… 它们不支持 >
+    if a > b {        // 编译错误：T 可能是切片、结构体…… 它们不支持 >
         return a
     }
     return b
@@ -126,7 +125,7 @@ func main() {
 }
 ```
 
-> ⚠️ 注意：`Number` 这种含类型清单的接口**只能出现在类型约束位置**（如 `[T Number]`），不能拿它声明普通变量——`var x Number` 会报 `cannot use type Number outside a type constraint`。
+> 注意：`Number` 这种含类型清单的接口**只能出现在类型约束位置**（如 `[T Number]`），不能拿它声明普通变量——`var x Number` 会报 `cannot use type Number outside a type constraint`。
 
 Go 1.21+ 标准库 `cmp` 包提供现成约束 `cmp.Ordered`（一切能比大小的类型：全部整数、浮点数、字符串），不用额外下载依赖。写 `Max[T cmp.Ordered]` 这类函数直接用它，别自己列清单。（老教程常提的 `golang.org/x/exp/constraints.Ordered` 是同一思路的早期实验包，新项目用标准库的 `cmp.Ordered` 即可。）
 
@@ -140,7 +139,6 @@ type Stack[T any] struct { ... }           ← 泛型类型：结构体名后面
 func (s *Stack[T]) Push(item T) { ... }    ← 方法的接收者和参数都跟着带 [T]
 ```
 
-读作：定义一个"缺一个类型"的 Stack，用的时候再填——`Stack[string]` 和 `Stack[int]` 是两种不同的类型。
 
 写一个栈（后进先出）：
 
@@ -231,6 +229,3 @@ func Contains[S ~[]E, E comparable](s S, v E) bool
 - 泛型类型用于容器：`type Stack[T any] struct`，声明变量时必须写明具体类型
 - 优先用标准库泛型包（`slices`、`maps`、`cmp`）；复制粘贴两次以上再考虑自己写泛型
 
-第四章完成：结构体存数据、方法绑行为、接口做抽象、error 管失败、泛型消重复——Go 的核心编程范式全部到手。
-
-下一章：[5.1 goroutine：轻量级并发](../05-并发编程/01-goroutines.md)

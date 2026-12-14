@@ -1,10 +1,8 @@
 # 04 Compose 全栈实战
 
-前面两章学完了配置和命令，这一章来一次综合练习：**用一个 `compose.yaml` 把 MySQL + Redis + 后端 API + 前端页面 + Nginx 五个服务一起编排起来**，在本机完整跑通。
+用一个 `compose.yaml` 编排 MySQL + Redis + 后端 API + 前端页面 + Nginx 五个服务在本机运行。按「数据层 → 后端 → 前端」顺序逐步加入，每步验证后再继续。
 
-所有代码都在本篇里给全了，照着敲就能跑。我们采用「先跑数据层 → 再加后端 → 最后加前端」的顺序，每一步都验证通过再进行下一步——这也是实际编排多服务项目的正确姿势，一把梭全写完再排错会痛苦得多。
-
-> 本篇是**本地练习版**，目标是把编排的过程练熟；生产环境的完整版（密钥管理、健康检查、日志限额、上线运维）见 [全栈项目部署](../03-部署实战/05-全栈项目部署.md)。
+> 本篇为**本地练习版**；生产版（密钥管理、健康检查、日志限额、上线运维）见 [全栈项目部署](../03-部署实战/05-全栈项目部署.md)。
 
 ## 1. 目标架构
 
@@ -22,9 +20,9 @@ flowchart TD
     end
 ```
 
-- 前端页面上有一个按钮，点击后请求 `/api/visit`
-- 后端把访问次数记在 Redis 里，把访问记录写进 MySQL
-- 五个服务只有 nginx 暴露端口，服务之间全部用**服务名**互相访问
+- 前端页面按钮点击后请求 `/api/visit`
+- 后端把访问次数记在 Redis，把访问记录写进 MySQL
+- 五个服务只有 nginx 暴露端口，服务间用**服务名**互访
 
 ## 2. 建好项目骨架
 
@@ -33,7 +31,7 @@ mkdir -p fullstack-demo/{backend,frontend,nginx,mysql/init}
 cd fullstack-demo
 ```
 
-最终的目录结构：
+目录结构：
 
 ```text
 fullstack-demo/
@@ -53,7 +51,7 @@ fullstack-demo/
 
 ## 3. 第一步：先把 MySQL 和 Redis 跑起来
 
-数据层没有依赖，最先启动。先写初始化脚本：
+初始化脚本：
 
 ```sql title="mysql/init/01-schema.sql"
 CREATE TABLE IF NOT EXISTS visit_log (
@@ -62,7 +60,7 @@ CREATE TABLE IF NOT EXISTS visit_log (
 );
 ```
 
-`compose.yaml` 第一版，只有两个服务：
+`compose.yaml` 第一版（两个服务）：
 
 ```yaml title="compose.yaml"
 services:
@@ -94,7 +92,7 @@ volumes:
   mysql-data:
 ```
 
-起服务并验证：
+启动并验证：
 
 ```bash
 docker compose up -d
@@ -106,11 +104,11 @@ docker compose exec mysql mysql -uroot -proot123 -e "SHOW TABLES FROM demo;"
 docker compose exec redis redis-cli ping     # PONG
 ```
 
-> 练习环境图省事直接写了明文密码。真实项目请用 `.env` 文件注入，写法见 [Compose 配置详解](02-Compose配置详解.md)。
+> 练习环境使用明文密码。真实项目用 `.env` 注入，见 [Compose 配置详解](02-Compose配置详解.md)。
 
 ## 4. 第二步：加入后端 API
 
-一个精简的 FastAPI 应用，同时用到 MySQL 和 Redis：
+FastAPI 应用同时用 MySQL 和 Redis：
 
 ```python title="backend/main.py"
 import os
@@ -168,7 +166,7 @@ COPY . .
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-在 `compose.yaml` 的 `services:` 下追加 api 服务：
+在 `compose.yaml` 的 `services:` 下追加 api：
 
 ```yaml
   api:
@@ -182,7 +180,7 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
         condition: service_healthy
 ```
 
-重新拉起并验证（api 还没暴露端口，借 `exec` 在容器网络里测）：
+验证（api 未暴露端口，在容器网络内测）：
 
 ```bash
 docker compose up -d --build
@@ -192,7 +190,7 @@ docker compose exec api python -c "import urllib.request; print(urllib.request.u
 
 ## 5. 第三步：加入前端和 Nginx
 
-前端就一个页面，点按钮调接口：
+前端页面：
 
 ```html title="frontend/index.html"
 <!DOCTYPE html>
@@ -217,7 +215,7 @@ docker compose exec api python -c "import urllib.request; print(urllib.request.u
 </html>
 ```
 
-Nginx 负责两件事：托管前端静态文件、把 `/api/` 转发给后端：
+Nginx 托管前端静态文件，把 `/api/` 转发给后端：
 
 ```nginx title="nginx/default.conf"
 server {
@@ -238,7 +236,7 @@ server {
 }
 ```
 
-`compose.yaml` 再追加 nginx 服务（练习版前端不用构建，直接把 html 挂载进去）：
+`compose.yaml` 追加 nginx 服务（前端直接挂载 html，不构建）：
 
 ```yaml
   nginx:
@@ -262,14 +260,14 @@ curl http://localhost:8080/            # 返回 index.html
 curl http://localhost:8080/api/health  # {"status":"ok"}
 ```
 
-浏览器打开 `http://localhost:8080`，点几次按钮，数字持续增长。再验证数据确实落库了：
+浏览器打开 `http://localhost:8080`，点击按钮次数增长。验证数据落库：
 
 ```bash
 docker compose exec mysql mysql -uroot -proot123 -e "SELECT COUNT(*) FROM demo.visit_log;"
 docker compose exec redis redis-cli get visit_count
 ```
 
-两个数字一致，说明整条链路「前端 → nginx → api → mysql/redis」全部打通。收工：
+两个数字一致表示「前端 → nginx → api → mysql/redis」链路通。停止：
 
 ```bash
 docker compose down        # 停止并删除容器（数据卷保留）
@@ -278,9 +276,7 @@ docker compose down -v     # 连数据一起删，练习完清场用
 
 ## 小结
 
-- 多服务编排的正确节奏：**数据层 → 后端 → 前端/网关**，每加一层验证一层
-- 服务间互访一律用服务名，`localhost` 在容器里指容器自己
-- `depends_on` + `condition: service_healthy` 才能做到「等就绪」而不是「等启动」
-- 只有 nginx 暴露端口，其余服务藏在容器网络里，这是最基本的安全姿势
-
-练熟这套流程后，接下来进入部署实战章节，把学到的东西逐个用在真实项目上：[01-部署静态网站](../03-部署实战/01-部署静态网站.md)。本篇的生产版本（密钥管理、健康检查、日志限额、备份运维一应俱全）在该章压轴：[全栈项目部署](../03-部署实战/05-全栈项目部署.md)
+- 编排顺序：**数据层 → 后端 → 前端/网关**，每加一层验证一层。
+- 服务间互访用服务名，容器内 `localhost` 指容器自身。
+- `depends_on` + `condition: service_healthy` 等就绪，不只等启动。
+- 只有 nginx 暴露端口，其余服务留在容器网络内。

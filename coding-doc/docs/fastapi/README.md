@@ -4,7 +4,7 @@ sidebar_position: 0
 
 # FastAPI + SQLAlchemy 零基础完整教程
 
-> 一套面向新手小白的系统教程，从环境搭建开始，一步步带你学会用 FastAPI 和 SQLAlchemy 开发一个完整的 Web API 项目。
+> 从环境搭建到部署上线，系统讲解用 FastAPI + SQLAlchemy 开发 Web API。
 
 ## 技术栈版本说明
 
@@ -19,9 +19,7 @@ sidebar_position: 0
 | Uvicorn | 最新 | ASGI 服务器，用来运行 FastAPI |
 | SQLite / MySQL | - | 教学用 SQLite，也讲 MySQL 的接法 |
 
-## 目录结构与学习路线
-
-请**按顺序**学习，每一章都建立在前一章的基础上。
+## 目录结构
 
 ### 第一部分：入门准备（`01-入门准备/`）
 

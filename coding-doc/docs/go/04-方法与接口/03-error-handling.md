@@ -26,21 +26,20 @@ func loadConfig(path string) (Config, error)
 
 ## 二、基本模式：if err != nil
 
-一直在抄的那个模板，拆开看每个部分：
+模板逐部分说明如下：
 
 ```
 result, err := doSomething()
 if err != nil {
    ↑   ↑  ↑
    err —— Go 的约定：可能失败的函数，第二个返回值都是它，出错时才不是 nil
-       != —— 不等于。整个条件读作："如果出错了"
+       != —— 不等于。整个条件意思是「如果出错了」
           nil —— "空"。没出错时，函数返回的 err 就是它
     return err    ← 出错就提前退场，主流程不用再操心
 }
 // 走到这里 = 没出错，放心用 result
 ```
 
-读作：**调用，可能失败；如果 err 不是空，说明出错了，把错误交上去；没失败，继续往下走**。
 
 ```go
 package main
@@ -139,7 +138,6 @@ fmt.Errorf("读取配置文件 %s 失败: %w", path, err)
                                              ↑ 原错误 err —— 被完整装进新错误，链条在这里接上
 ```
 
-读作：造一个新错误，文案是"读取配置文件 …… 失败"，并把原错误 err 原封不动装在里面。
 
 ```go
 func loadConfig(path string) error {
@@ -169,7 +167,7 @@ if errors.Is(err, os.ErrNotExist) {      // 顺着链一层层比对
 ```
 
 - 非 nil error 时，`%w` 和 `%v` 打印出来的文本相同（nil 时不同：`%w` 会打印 `%!w(<nil>)`），区别在暗处：`%w` 把原错误**完整包进新错误**（链不断），`%v` 只拷贝文字（链断了）
-- ⚠️ 用 `==` 比较包装过的错误永远是 false——`==` 比的是最外层，而外层是 `fmt.Errorf` 新造的。**判断"是不是某个错误"，一律用 `errors.Is`，不用 `==`**
+- 用 `==` 比较包装过的错误永远是 false——`==` 比的是最外层，而外层是 `fmt.Errorf` 新造的。**判断"是不是某个错误"，一律用 `errors.Is`，不用 `==`**
 
 ## 六、panic：程序崩溃
 
@@ -238,7 +236,7 @@ func main() {
 4. **提前返回，主流程靠左**：
 
 ```go
-// ✅ 推荐：错误处理完立刻 return，主逻辑永远贴着左边不缩进
+// 推荐：错误处理完立刻 return，主逻辑永远贴着左边不缩进
 func process() error {
     data, err := load()
     if err != nil {
@@ -280,5 +278,3 @@ func process() error {
 - 创建错误：`errors.New`（固定文本）、`fmt.Errorf`（动态信息）；**包装用 `%w`，判断用 `errors.Is`，不用 `==`**
 - panic 留给"程序有 bug 或没法继续"；recover 只做框架级兜底，不是 try/catch 的替代品
 - 好习惯：不吞错误、错误信息小写开头不带标点、提前返回主流程靠左
-
-下一节：[4.4 泛型入门](04-generics.md)

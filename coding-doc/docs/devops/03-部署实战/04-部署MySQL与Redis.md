@@ -1,6 +1,6 @@
 # 04 部署 MySQL 与 Redis
 
-第三个实战：用容器跑数据库。重点是**数据持久化**、**初始化脚本**和**安全配置**——数据库容器一旦配错，轻则数据丢失，重则被勒索。
+用容器运行 MySQL 与 Redis，关键在**数据持久化**、**初始化脚本**和**访问安全**：配置有误轻则丢数据，重则被入侵。
 
 ## 1. compose.yaml 完整配置
 
@@ -55,7 +55,7 @@ MYSQL_USER_PASSWORD=另一个复杂密码
 REDIS_PASSWORD=再来一个复杂密码
 ```
 
-## 2. 逐项解释关键配置
+## 2. 关键配置说明
 
 ### 2.1 MySQL 环境变量
 
@@ -115,7 +115,7 @@ docker compose exec redis redis-cli -a "你的密码" ping
 # 返回 PONG
 ```
 
-MySQL 那条命令会先提示 `Enter password:`（输入 `bloguser` 的密码），初始化脚本正常执行的话输出长这样：
+MySQL 命令会先提示 `Enter password:`，输入 `bloguser` 的密码。初始化脚本执行成功时输出：
 
 ```text
 +----------------+
@@ -139,8 +139,6 @@ redis://:密码@redis:6379/0
 
 ## 4. 备份与恢复
 
-数据库容器化后，备份依然不能少。
-
 ### 4.1 MySQL 备份
 
 ```bash
@@ -151,7 +149,7 @@ docker compose exec mysql mysqldump -uroot -p blog > backup_$(date +%F).sql
 docker compose exec -T mysql mysql -uroot -p blog < backup_2026-07-31.sql
 ```
 
-> 为什么不写 `-p"$MYSQL_ROOT_PASSWORD"`？这个变量只存在于 `.env` 文件里，Compose 会读它，但宿主机 shell 并没有导出这个变量——命令里引用到的是**空字符串**，密码为空直接被拒。手动操作就用上面的交互式 `-p`；脚本里确实要引用变量的话，先导出再执行：`set -a && source .env && set +a`。
+> 不要写成 `-p"$MYSQL_ROOT_PASSWORD"`：该变量只存在于 `.env` 文件，Compose 会读取，但宿主机 shell 并未导出，命令里引用到的是**空字符串**，密码为空直接被拒。手动操作就用交互式 `-p`；脚本里要引用变量，先导出：`set -a && source .env && set +a`。
 
 配合 crontab 每天凌晨自动备份（cron 无人值守没法交互输密码，统一用 source .env 的写法）：
 
@@ -171,7 +169,7 @@ docker run --rm -v myapp_redis-data:/data -v /backup:/backup alpine \
   tar czf /backup/redis_$(date +%F).tar.gz -C /data .
 ```
 
-> 注意 `myapp_redis-data` 别照抄：**命名卷的实际全名 = compose 项目名（默认是 compose.yaml 所在目录名）+ 下划线 + 卷名**。先确认你机器上的真实卷名再替换：
+> 注意 `myapp_redis-data` 别照抄：**命名卷的实际全名 = compose 项目名（默认是 compose.yaml 所在目录名）+ 下划线 + 卷名**。先确认真实卷名再替换：
 >
 > ```text
 > $ docker volume ls | grep redis
@@ -189,9 +187,7 @@ docker run --rm -v myapp_redis-data:/data -v /backup:/backup alpine \
 
 ## 小结
 
-- 数据库容器的命根子是**命名卷**：`mysql-data`、`redis-data` 在，数据就在
+- 数据持久化靠**命名卷**：`mysql-data`、`redis-data` 保留即数据保留
 - MySQL 环境变量和初始化脚本只在**数据卷为空的首次启动**生效
-- Redis 无密码 = 服务器送人，`requirepass` 必配
-- 备份要自动化（crontab + mysqldump），并且真的试过能恢复
-
-最后一篇把前面几篇串起来：[05-全栈项目部署](05-全栈项目部署.md)
+- Redis 不设密码且暴露公网会被入侵，`requirepass` 必配
+- 备份自动化（crontab + mysqldump），并定期验证备份可恢复

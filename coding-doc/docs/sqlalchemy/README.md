@@ -22,8 +22,6 @@ sidebar_position: 0
    ↓
 第6章 FastAPI 集成      →  把 SQLAlchemy 接入 Web 框架
    ↓
-第7章 实战项目          →  从零构建图书管理系统 API
-   ↓
 附录                   →  常见报错急救 + 语法速查表
 ```
 
@@ -77,6 +75,6 @@ sidebar_position: 0
 | FastAPI | 0.110 及以上 |
 | Pydantic | 2.x |
 
-> ⚠️ 注意：网上很多旧教程使用 SQLAlchemy 1.x 的 `session.query()` 写法，本教程使用 2.0 官方推荐的 `select()` 写法。两者语法差异较大，学习时请注意区分。
+> 注意：网上很多旧教程使用 SQLAlchemy 1.x 的 `session.query()` 写法，本教程使用 2.0 官方推荐的 `select()` 写法。两者语法差异较大，学习时请注意区分。
 
 开始学习 → [第1章 1.1 什么是数据库、SQL 和 ORM](01-入门准备/01-什么是数据库SQL和ORM.md)

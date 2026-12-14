@@ -145,10 +145,11 @@ const config: Config = {
           label: 'Go',
           position: 'left',
           to: '/docs/go/',
-          activeBaseRegex: '^/docs/(go|gin)/',
+          activeBaseRegex: '^/docs/(go|gin|gorm)/',
           items: [
             {label: 'Go', to: '/docs/go/'},
             {label: 'Gin', to: '/docs/gin/'},
+            {label: 'GORM', to: '/docs/gorm/'},
           ],
         },
         {

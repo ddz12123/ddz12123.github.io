@@ -1,66 +1,18 @@
 # 5.2 channel 通道
 
+channel 是 goroutine 之间传递数据的管道：一端发送、一端接收。Go 的原则是**不要通过共享内存来通信，而要通过通信来共享内存**。
 
-## 一、为什么需要 channel：goroutine 之间要"传话"
+## 创建与收发
 
-上一节的 goroutine 只是各干各的，但任务之间需要**交流**：工人算完活，结果要交回主流程。
-
-**channel（通道）：goroutine 之间传数据的管道**——一头塞、一头取，数据顺着管道流。
-
-Go 的设计哲学：
-
-> **不要通过共享内存来通信，而要通过通信来共享内存。**
->
-> （不要让多个 goroutine 抢一个变量，而是让它们通过管道传递数据。）
-
-## 二、创建与收发：一个箭头管两个方向
-
-### 拆解一下创建
-
-```
-ch := make(chan int)
-      ↑         ↑
-      make——channel 必须用 make 创建；只声明不创建是 nil 通道，单独收发会永久阻塞（但放进 select 时该分支永不就绪，常被用来“禁用”某个分支，见第六节）
-                元素类型——通道里只能装这一种类型
-```
-
-读作：**创建一个传递 int 的通道**。
-
-### 拆解一下发送和接收
-
-发送：
-
-```
-ch <- v
-   ↑
-   箭头尖指向左边的 ch——数据顺着箭头流进通道；v 是要送进去的值
-```
-
-读作：把 v 发送到通道 ch。
-
-接收：
-
-```
-v := <-ch
-     ↑
-     箭头尖指向左边的 v——数据从通道 ch 里流出来，交给 v 接住
-```
-
-读作：从通道 ch 接收一个值，存进变量 v。
-
-记忆口诀：**箭头指向谁，数据就往谁那边送。** 发送时箭头指向通道，接收时箭头指向变量。
-
-### 收发操作一览
+创建用 `make`，元素类型在创建时确定：`ch := make(chan int)` 是传递 `int` 的通道。只声明不创建（`var ch chan int`）得到 nil 通道，单独收发会永久阻塞（放进 `select` 时该分支永不就绪，可用来禁用分支）。channel 是强类型的：`chan string` 只能收发 `string`。
 
 | 操作 | 语法 | 说明 |
 |------|------|------|
 | 创建 | `ch := make(chan int)` | 创建传递 int 的通道，**必须用 make** |
-| 发送 | `ch <- v` | 把 v 放进通道，箭头指向 channel |
-| 接收 | `v := <-ch` | 从通道取出值，箭头从 channel 出来 |
+| 发送 | `ch <- v` | 把 v 放进通道 |
+| 接收 | `v := <-ch` | 从通道取出值 |
 
-channel 是强类型的：`chan string` 只能收发 string，塞别的类型直接编译报错。
-
-### 最小可运行例子
+箭头的方向就是数据流向：`ch <- v` 把 v 送进 ch，`v := <-ch` 从 ch 取出来。
 
 ```go
 package main
@@ -72,73 +24,60 @@ import (
 
 func cook(ch chan string) {
     time.Sleep(time.Second)      // 模拟做菜
-    ch <- "鱼香肉丝"              // 做好了，放到出菜口
+    ch <- "鱼香肉丝"              // 做好了，放进通道
 }
 
 func main() {
     ch := make(chan string)
 
-    go cook(ch)                  // 厨师去做菜
+    go cook(ch)
 
-    dish := <-ch                 // 服务员在出菜口等（阻塞，直到有菜）
+    dish := <-ch                 // 阻塞，直到有数据
     fmt.Println("上菜：", dish)
 }
 ```
 
 输出：
 
-```
+```text
 上菜： 鱼香肉丝
 ```
 
-注意这个程序**不需要 WaitGroup**——`<-ch` 会一直等到数据到来，天然完成了"等待"。
+这里**不需要 WaitGroup**：`<-ch` 会一直等到数据到来，天然完成了等待。
 
-## 三、核心规则：无缓冲通道，收发必须碰头
+## 无缓冲通道
 
-无缓冲 channel（`make(chan int)`）的行为：
+无缓冲 channel（`make(chan int)`）要求发送方和接收方**同时就绪**：
 
 | 操作 | 行为 |
 |------|------|
 | 发送 `ch <- v` | 阻塞，直到有人来取 |
-| 接收 `<-ch` | 阻塞，直到有人来送 |
-
-即发送方和接收方必须**同时就绪**。接收会阻塞这个特性，让 `<-ch` 成了最简单的"同步等待结果"手段。
+| 接收 `v := <-ch` | 阻塞，直到有人来送 |
 
 等不到配对的另一方时，程序直接崩溃：
 
 ```go
 func main() {
     ch := make(chan int)
-    ch <- 1        // 主 goroutine 在这等人接收……但没有别的 goroutine 了
+    ch <- 1        // 主 goroutine 在这等人接收，但没有别的 goroutine 了
     fmt.Println(<-ch)
 }
 // fatal error: all goroutines are asleep - deadlock!
 ```
 
-> ⚠️ 看到 `deadlock` 报错，先检查收发两端是否有一端被忘了放进 goroutine——收发两端至少要有一端在**另一个 goroutine** 里运行。
+> 看到 `deadlock`，先检查收发两端是否有一端被忘了放进 goroutine——收发两端至少要有一端在**另一个 goroutine** 里运行。
 
-## 四、缓冲通道：没满就能塞，没空就能取
+## 缓冲通道
 
-### 拆解一下
+`make(chan int, 3)` 的容量是 3，缓冲区能先存 3 个值；不写容量就是无缓冲。
 
-```
-ch := make(chan int, 3)
-                ↑    ↑
-                元素类型——只能传 int；不写容量就是无缓冲（见 三）
-                     容量——缓冲区能装 3 个值，满了发送才阻塞
-```
-
-读作：**创建一个能缓冲 3 个 int 的通道**。
-
-### 阻塞规则：满了发送才阻塞，空了接收才阻塞
-
-| 场景 | 发送方 `ch <- v` | 接收方 `<-ch` |
+| 场景 | 发送方 `ch <- v` | 接收方 `v := <-ch` |
 |------|------|------|
 | 缓冲区没满 | 直接放进缓冲区，不阻塞 | 缓冲区非空就有数据，不阻塞 |
 | 缓冲区满了 | **阻塞**，等人取走一个 | 有数据可取，不阻塞 |
 | 缓冲区空了 | 还能放，不阻塞 | **阻塞**，等新数据进来 |
 
-可以把缓冲 channel 想象成**快递柜**：没满随时投，没空随时取。缓冲满或空时，行为与无缓冲一致（卡住等对方）。
+满或空时，行为与无缓冲一致：卡住等对方。
 
 ```go
 ch := make(chan int, 3)    // 容量为 3
@@ -152,32 +91,13 @@ fmt.Println(<-ch)    // 1（先进先出）
 fmt.Println(<-ch)    // 2
 ```
 
-## 五、close 与 for range：发送方的"发完了"信号
-
-### 拆解一下
-
-```
-close(ch)
-      ↑
-      要关闭的通道——close 宣告"没有更多数据了"
-```
-
-```
-for v := range ch {
-         ↑
-         range 一个通道：持续接收，每个值交给 v；通道关闭后循环自动结束
-}
-```
-
-读作：**持续从 ch 接收值，直到通道被关闭**。
+## close 与 for range
 
 | 写法 | 含义 |
 |------|------|
 | `close(ch)` | 关闭通道，表示"没有更多数据了" |
 | `for v := range ch` | 持续接收，通道关闭后循环自动结束 |
 | `v, ok := <-ch` | ok 为 false 表示通道已关闭且取空 |
-
-### 例子
 
 ```go
 package main
@@ -195,7 +115,7 @@ func main() {
     ch := make(chan int)
     go produce(ch)
 
-    for v := range ch {        // 持续接收，channel 关闭后自动结束循环
+    for v := range ch {        // 通道关闭后自动结束循环
         fmt.Println("收到：", v)
     }
     fmt.Println("接收完毕")
@@ -204,7 +124,7 @@ func main() {
 
 输出：
 
-```
+```text
 收到： 1
 收到： 2
 收到： 3
@@ -213,32 +133,19 @@ func main() {
 接收完毕
 ```
 
-从已 close 的 channel 接收：**先把缓冲里剩下的值按序取完，取空后才立即返回零值**（带缓冲的 channel 里只发了 1、2 就 close，接收依次得到 1、2、0，不会跳过缓冲数据）：
+从已关闭的 channel 接收：**先把缓冲里剩下的值按序取完，取空后才立即返回零值**（缓冲通道里只发了 1、2 就 close，接收依次得到 1、2、0）：
 
 ```go
 ch := make(chan int)
 close(ch)
-v, ok := <-ch    // v=0（int 的零值），ok=false —— 通道已关闭且取空
+v, ok := <-ch    // v=0（int 的零值），ok=false：已关闭且取空
 ```
 
-> ⚠️ close 只能由**发送方**调用一次：向已关闭的 channel 发送 → panic。从已关闭的 channel 接收则安全：缓冲取空后立刻返回零值（`ok == false` 表示已关闭且取空）。另外，**不 close 也不会泄漏**（channel 会被垃圾回收），只有接收方需要知道"数据发完了"时才必须 close。
+> close 只能由**发送方**调用一次：向已关闭的 channel 发送 → panic；重复 close → panic。从已关闭的 channel 接收则安全。**不 close 也不会泄漏**（channel 会被垃圾回收），只有接收方需要知道"数据发完了"时才必须 close。
 
-## 六、select：同时守着几个通道
+## select
 
-### 拆解一下结构
-
-```
-select {
-case msg := <-ch1:    ← 分支一：守着 ch1，ch1 先来数据就执行我
-    …
-case msg := <-ch2:    ← 分支二：守着 ch2，ch2 先来数据就执行我
-    …
-}
-```
-
-读作：**同时监听所有 case 里的通道，哪个先就绪走哪个，一次只走一个**（多个同时就绪时由运行时**随机选一个**，不按书写顺序，别指望先写的 case 有优先级）。select 就是 channel 版的 switch。
-
-### 例子
+select 同时监听多个通道，哪个先就绪就执行哪个分支；每次只执行**一个**分支，要持续监听就用 for 循环包住。
 
 ```go
 package main
@@ -266,40 +173,32 @@ func main() {
 }
 ```
 
-输出（按就绪时间先后）：
+输出（按就绪先后）：
 
-```
+```text
 来自通道1
 来自通道2
 ```
 
-select 每次只执行**一个**就绪的分支；要持续监听多个消息，就用 for 循环包住 select——上面的例子正是这么写的。
-
-经典用法——超时控制：
+经典用法是用 select 做超时控制：
 
 ```go
 select {
 case result := <-ch:
     fmt.Println("拿到结果：", result)
-case <-time.After(3 * time.Second):     // 3 秒后这个 channel 会来数据
+case <-time.After(3 * time.Second):     // 3 秒后这个 channel 会有数据
     fmt.Println("超时了，不等了！")
 }
 ```
 
-等结果，但最多等 3 秒——实际开发中极其常用的模式。`time.After(d)` 返回一个 d 时间后才来数据的通道，谁先就绪走谁。
+`time.After(d)` 返回一个 d 时间后才来数据的通道，谁先就绪就走谁。
 
-## 七、单向通道：把方向写进类型
+## 单向通道
 
-### 拆解一下
-
-```
-<-chan int    只读通道：箭头从 chan 出发，数据只能流出——只能接收
-chan<- int    只写通道：箭头指向 chan，数据只能流进——只能发送
-```
-
-读作：**箭头指向 chan 就只能写，箭头背离 chan 就只能读**。
-
-### 例子
+| 写法 | 含义 |
+|------|------|
+| `<-chan int` | 只读通道：只能接收 |
+| `chan<- int` | 只写通道：只能发送 |
 
 在只读通道上发送，直接编译报错：
 
@@ -307,20 +206,11 @@ chan<- int    只写通道：箭头指向 chan，数据只能流进——只能�
 invalid operation: cannot send to receive-only channel <-chan int jobs (variable of type <-chan int)
 ```
 
-方向限制把"误用通道方向"从运行时事故提前成**编译错误**。典型用法见 八 的工作池：worker 只读 jobs、只写 results。
+方向限制把"误用通道方向"从运行时事故提前成**编译错误**。典型用法见下面的工作池：worker 只读 jobs、只写 results。
 
-## 八、实用模式：工作池（Worker Pool）
+## 工作池（Worker Pool）
 
-固定数量的 worker 并发消费一批任务，综合运用本章知识。
-
-### 结构骨架
-
-```
-jobs 通道（派发任务） → N 个 worker（WaitGroup 管理） → results 通道（收集结果）
-任务派发完毕后 close(jobs)，worker 的 for range 随之结束
-```
-
-### 例子
+固定数量的 worker 并发消费任务：`jobs` 派发任务 → N 个 worker（WaitGroup 管理）→ `results` 收集结果。派发完 `close(jobs)`，worker 的 `for range` 随之结束。
 
 ```go
 package main
@@ -333,8 +223,8 @@ import (
 
 func worker(id int, jobs <-chan int, results chan<- int, wg *sync.WaitGroup) {
     defer wg.Done()
-    for j := range jobs {              // 不断从任务通道取活干
-        time.Sleep(100 * time.Millisecond)    // 模拟干活
+    for j := range jobs {                    // 不断从任务通道取活干
+        time.Sleep(100 * time.Millisecond)   // 模拟干活
         fmt.Printf("工人%d 完成任务%d\n", id, j)
         results <- j * 2
     }
@@ -345,17 +235,15 @@ func main() {
     results := make(chan int, 10)
     var wg sync.WaitGroup
 
-    // 启动 3 个工人
     for w := 1; w <= 3; w++ {
         wg.Add(1)
         go worker(w, jobs, results, &wg)
     }
 
-    // 派发 9 个任务
     for j := 1; j <= 9; j++ {
         jobs <- j
     }
-    close(jobs)          // 任务派完，工人 range 到关闭就下班
+    close(jobs)          // 任务派完，worker range 到关闭就结束
 
     wg.Wait()
     close(results)
@@ -370,19 +258,17 @@ func main() {
 
 输出（中间各行顺序随机）：
 
-```
+```text
 工人2 完成任务1
 工人1 完成任务2
 ……
 结果总和： 90
 ```
 
-### 两个要点
+- worker 内 `for j := range jobs`：`close(jobs)` 后循环自动结束
+- worker 参数声明为单向通道 `<-`chan` / `chan<-`，函数体里误用方向会编译报错
 
-- worker 内 `for j := range jobs`：`close(jobs)` 后循环自动结束，工人下班
-- worker 的参数用 `<-chan` / `chan<-` 声明为单向通道，函数体内误用方向会编译报错（见 七）
-
-## 九、常用操作速查
+## 常用操作速查
 
 | 需求 | 写法 |
 |------|------|
@@ -402,13 +288,11 @@ func main() {
 | `fatal error: all goroutines are asleep - deadlock!` | 收/发永远等不到配对的另一方，全体卡死 | 最常见：忘了用 `go` 启动发送方/接收方；或 for range 一个不 close 的 channel——发送完记得 `close(ch)` |
 | `panic: send on closed channel` | 往已经关闭的 channel 里塞数据 | close 只能由**发送方**调用一次；发完数据再 close，之后绝不发送 |
 | `panic: close of closed channel` | 同一个 channel close 了两次 | 只在发送方 close 一次；多处收尾时改用单独的 done channel 协调 |
-| `var ch chan int` 忘了 make，程序卡死无任何输出 | 这是 nil channel：单独收发都会**永久阻塞**（放进 select 时则该分支永不就绪） | 声明+创建一步到位：`ch := make(chan int)` |
+| `var ch chan int` 忘了 make，程序卡死无任何输出 | nil channel：单独收发都会**永久阻塞**（放进 select 时该分支永不就绪） | 声明+创建一步到位：`ch := make(chan int)` |
 
 ## 本节小结
 
 - channel 是 goroutine 间传数据的管道：`ch <- v` 发、`v := <-ch` 收；无缓冲要求收发双方同时就绪，有缓冲在未满/非空时不阻塞
-- close 由**发送方**发完数据后调用：接收方 `for v := range ch` 自动收尾，`v, ok := <-ch` 用 ok 判断是否取空
-- select 同时监听多个通道、哪个先就绪走哪个，配 `time.After` 实现超时控制；`<-chan` / `chan<-` 限定方向，方向用错编译期即被拦截
+- close 由**发送方**发完数据后调用一次：接收方 `for v := range ch` 自动收尾，`v, ok := <-ch` 用 ok 判断是否取空
+- select 同时监听多个通道、哪个先就绪走哪个，配 `time.After` 实现超时；`<-chan` / `chan<-` 限定方向，方向用错编译期即被拦截
 - 工作池（固定 worker + jobs/results 两通道 + WaitGroup）是并发任务分发的通用骨架
-
-下一节：[5.3 sync 与并发安全](03-sync.md)

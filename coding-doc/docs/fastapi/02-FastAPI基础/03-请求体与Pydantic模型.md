@@ -1,12 +1,8 @@
 # 2.3 请求体与 Pydantic 模型
 
-本章目标：学会用 Pydantic 模型接收和校验 JSON 请求体。这是 FastAPI 最核心的用法之一，务必掌握。
+请求体是 POST/PUT 等请求携带的 JSON 数据。FastAPI 用 Pydantic 模型声明其结构：定义模型类并将其作为函数参数类型，即可自动解析与校验请求体。
 
-## 1. 什么是请求体
-
-创建用户时，前端会通过 POST 请求发送一段 JSON 数据：
-
-```json
+```text
 POST /users
 Content-Type: application/json
 
@@ -17,11 +13,9 @@ Content-Type: application/json
 }
 ```
 
-这段随请求发送的数据就是**请求体（Request Body）**。查询参数适合少量简单数据，而结构化数据（尤其是创建/修改操作）都用请求体。
+结构化数据（尤其创建/修改操作）用请求体；少量简单过滤参数用查询参数（见 2.2）。
 
-## 2. 用 Pydantic 模型声明请求体
-
-在 FastAPI 中，接收 JSON 请求体的方式是：**定义一个 Pydantic 模型类，然后把它作为函数参数的类型**。
+## 1. 用 Pydantic 模型声明请求体
 
 ```python
 from fastapi import FastAPI
@@ -49,18 +43,9 @@ def create_user(user: UserCreate):
     }
 ```
 
-打开 `/docs`，点开 `POST /users` → `Try it out`，你会看到一个 JSON 编辑框，里面已经填好了示例结构。点 Execute 发送试试。
+在 `/docs` 中点开 `POST /users` → `Try it out` 可见已填好示例结构的 JSON 编辑框。FastAPI 自动完成：读取请求体 JSON、按模型校验字段、转成 `UserCreate` 对象传入函数、生成请求体结构文档。
 
-FastAPI 自动帮你完成了：
-
-1. 读取请求体的 JSON
-2. 按模型校验每个字段（缺字段？类型不对？直接 422）
-3. 把 JSON 转成 `UserCreate` 对象传给你的函数
-4. 在 `/docs` 里生成请求体的结构文档
-
-试试发一个缺 `email` 的请求，或者把 `age` 写成 `"abc"`，观察 422 错误信息——它会精确告诉你哪个字段错了、为什么错。
-
-比如在 `/docs` 的请求体编辑框里删掉 `email` 再发送：
+校验失败返回 422。如在请求体中删掉 `email`：
 
 ```json
 {
@@ -69,7 +54,7 @@ FastAPI 自动帮你完成了：
 }
 ```
 
-会收到 422：
+收到：
 
 ```json
 {
@@ -84,11 +69,11 @@ FastAPI 自动帮你完成了：
 }
 ```
 
-看懂三个字段你就掌握了排查方法：`loc: ["body", "email"]` 表示**请求体里的 email 字段**出了问题，`msg` 说明原因是缺字段，`input` 把你实际发的原样回显，方便对照。再把 `age` 改成 `"abc"` 发一次，会看到 `loc: ["body", "age"]`、`type: "int_parsing"` 的错误。
+排查方法：`loc: ["body", "email"]` 表示请求体中的 `email` 字段出错，`msg` 说明原因，`input` 回显实际发送的内容。把 `age` 改为 `"abc"` 时对应 `loc: ["body", "age"]`、`type: "int_parsing"`。
 
-## 3. 字段校验：Field
+## 2. 字段校验：Field
 
-类型注解只能保证「是个字符串/整数」，更细的规则用 `Field`：
+细粒度规则用 `Field`：
 
 ```python
 from pydantic import BaseModel, Field
@@ -101,17 +86,9 @@ class UserCreate(BaseModel):
     bio: str | None = Field(default=None, max_length=200, description="个人简介")
 ```
 
-> **邮箱校验的更好方式**：Pydantic 内置了专门的邮箱类型，先 `pip install "pydantic[email]"`，然后：
-> ```python
-> from pydantic import BaseModel, EmailStr
->
-> class UserCreate(BaseModel):
->     email: EmailStr
-> ```
+邮箱也可使用 Pydantic 内置类型：先安装 `pip install "pydantic[email]"`，再声明 `email: EmailStr`。
 
-## 4. 模型嵌套
-
-JSON 可以嵌套，模型也可以：
+## 3. 模型嵌套
 
 ```python
 class Address(BaseModel):
@@ -125,7 +102,7 @@ class UserCreate(BaseModel):
     hobbies: list[str] = []       # 字符串列表
 ```
 
-对应的 JSON：
+对应 JSON：
 
 ```json
 {
@@ -135,11 +112,9 @@ class UserCreate(BaseModel):
 }
 ```
 
-访问：`user.address.city`、`user.hobbies[0]`。
+嵌套字段以 `user.address.city`、`user.hobbies[0]` 访问。
 
-## 5. 路径参数 + 查询参数 + 请求体，同时使用
-
-FastAPI 按规则自动识别每个参数的来源：
+## 4. 路径参数 + 查询参数 + 请求体混用
 
 ```python
 @app.put("/users/{user_id}")
@@ -151,26 +126,24 @@ def update_user(
     return {"user_id": user_id, "notify": notify, "data": user}
 ```
 
-识别规则总结：
-
 | 参数特征 | 识别为 |
 |----------|--------|
 | 名字出现在路径 `{}` 里 | 路径参数 |
 | Pydantic 模型类型 | 请求体 |
 | 其他简单类型（int/str/bool...） | 查询参数 |
 
-## 6. 模型的常用方法
+## 5. 模型的常用方法
 
 ```python
 user = UserCreate(username="xiaoming", email="a@b.com", age=18)
 
 user.model_dump()          # 转成 Python 字典
 user.model_dump_json()     # 转成 JSON 字符串
-user.model_dump(exclude_unset=True)   # 只包含调用方实际传了的字段（做部分更新时很有用，后面会用到）
+user.model_dump(exclude_unset=True)   # 只包含调用方实际传了的字段（做部分更新时很有用）
 UserCreate.model_validate({"username": "x", "email": "a@b.com", "age": 1})  # 从字典创建并校验
 ```
 
-实际运行结果对照（`UserCreate` 是第 2 节的四字段模型，创建时**没传** `bio`）：
+运行结果对照（第 1 节的四字段模型，创建时未传 `bio`）：
 
 ```python
 user = UserCreate(username="xiaoming", email="a@b.com", age=18)
@@ -180,7 +153,7 @@ user.model_dump()
 
 user.model_dump(exclude_unset=True)
 # {'username': 'xiaoming', 'email': 'a@b.com', 'age': 18}
-# ↑ 对比上面：bio 没传就不出现。"只更新调用方真正传了的字段"就靠它
+# bio 未传时：model_dump() 补默认值 None 全量导出，exclude_unset 直接略过
 
 user.model_dump_json()
 # '{"username":"xiaoming","email":"a@b.com","age":18,"bio":null}'
@@ -189,18 +162,11 @@ UserCreate.model_validate({"username": "x", "email": "a@b.com", "age": 1})
 # UserCreate(username='x', email='a@b.com', age=1, bio=None)
 ```
 
-注意 `model_dump()` 和 `exclude_unset` 的区别只体现在**有默认值且没传的字段**上（这里是 `bio`）：前者补上默认值 `None` 全量导出，后者直接略过。
+以上为 Pydantic v2 方法名。旧教程中的 `.dict()`、`.json()`、`parse_obj()` 是 v1 写法，含义相同。
 
-> 这些是 Pydantic v2 的方法名。如果你看到旧教程里写 `.dict()`、`.json()`、`parse_obj()`，那是 v1 的老写法，含义相同。
+## 6. 创建模型与返回模型分离
 
-## 7. 为什么要为「创建」和「返回」定义不同的模型？
-
-思考一个注册接口：
-
-- **前端提交的数据**：用户名、邮箱、密码
-- **接口返回的数据**：id、用户名、邮箱、注册时间 —— **绝不能返回密码！**
-
-所以实际项目中，同一个「用户」概念通常会定义多个模型：
+注册接口的输入与输出字段不同：前端提交用户名、邮箱、密码；接口返回 id、用户名、邮箱、注册时间，不能返回密码。因此同一概念定义多个模型（Schema 分离），`UserOut` 在 2.4 用 `response_model` 使用：
 
 ```python
 class UserCreate(BaseModel):
@@ -217,14 +183,10 @@ class UserOut(BaseModel):
     email: str
 ```
 
-这个模式叫 **Schema 分离**，是后端开发的重要实践。`UserOut` 怎么用？下一章「响应模型」马上讲。
-
 ## 本章小结
 
-- 请求体 = POST/PUT 携带的 JSON 数据
-- 定义 `BaseModel` 子类 + 作为函数参数类型 = 自动解析校验请求体
-- `Field()` 提供细粒度校验；模型可以嵌套
-- 路径/查询/请求体参数可以混用，FastAPI 按类型自动识别
-- 「输入模型」和「输出模型」要分开定义（如 UserCreate / UserOut）
-
-下一章：[2.4 响应模型与状态码](04-响应模型与状态码.md)
+- 请求体 = POST/PUT 携带的 JSON 数据。
+- 定义 `BaseModel` 子类并作为函数参数类型，即自动解析、校验请求体。
+- `Field()` 提供细粒度校验；模型可嵌套。
+- 路径/查询/请求体参数可混用，FastAPI 按特征自动识别。
+- 输入模型与输出模型分开定义（如 `UserCreate` / `UserOut`）。

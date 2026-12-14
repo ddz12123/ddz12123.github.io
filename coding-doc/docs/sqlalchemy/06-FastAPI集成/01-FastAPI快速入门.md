@@ -33,7 +33,7 @@ fastapi dev main.py
 ```
 
 - 浏览器访问 <http://127.0.0.1:8000> → 看到 JSON
-- 访问 **<http://127.0.0.1:8000/docs>** → 自动生成的交互式文档（Swagger UI）✨
+- 访问 **<http://127.0.0.1:8000/docs>** → 自动生成的交互式文档（Swagger UI）
 - `dev` 模式带自动重载：改代码保存后服务自动重启
 
 ## 三、路由与 HTTP 方法
@@ -90,7 +90,7 @@ def create_user(data: UserCreate):
     return {"received": data.model_dump()}
 ```
 
-> ⚠️ **新手坑**：`EmailStr` 依赖第三方库 `email-validator`。裸装的 `fastapi` 不带它，第一次用到 `EmailStr` 的地方会直接报 `ImportError: email-validator is not installed, see https://github.com/JoshData/python-email-validator`。解决：`pip install email-validator`，或推荐直接 `pip install "fastapi[standard]"`（已包含）。不需要邮箱格式校验时，写普通的 `email: str` 也完全可以。
+> **新手坑**：`EmailStr` 依赖第三方库 `email-validator`。裸装的 `fastapi` 不带它，第一次用到 `EmailStr` 的地方会直接报 `ImportError: email-validator is not installed, see https://github.com/JoshData/python-email-validator`。解决：`pip install email-validator`，或推荐直接 `pip install "fastapi[standard]"`（已包含）。不需要邮箱格式校验时，写普通的 `email: str` 也完全可以。
 
 客户端 POST 这样的 JSON：
 
@@ -141,5 +141,3 @@ def get_user(user_id: int):
 - 类型注解 = 自动解析 + 自动校验 + 自动文档
 - `response_model` 定义出参并过滤多余字段；错误用 `raise HTTPException`
 - `/docs` 是你最好的调试伙伴
-
-下一节，把数据库会话优雅地接进来 → [6.2 依赖注入：管理数据库会话](02-依赖注入与数据库会话.md)

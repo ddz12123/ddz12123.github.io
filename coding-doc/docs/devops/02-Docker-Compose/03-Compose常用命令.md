@@ -1,6 +1,6 @@
 # 03 Compose 常用命令
 
-Compose 的日常操作命令不多，本章按使用场景整理。所有命令都需要在 `compose.yaml` 所在目录执行（或用 `-f` 指定文件）。
+Compose 日常命令。所有命令在 `compose.yaml` 所在目录执行，或用 `-f` 指定文件。
 
 ## 1. 启动与停止
 
@@ -24,11 +24,9 @@ docker compose restart          # 重启全部
 docker compose restart api      # 只重启 api
 ```
 
-`up` 和 `start` 的区别：`up` 会对比配置，配置变了会**重建**容器；`start` 只是把停止的容器再跑起来。日常改了 `compose.yaml` 之后直接再 `up -d` 就行，Compose 会智能地只重建有变化的服务。
+`up` 与 `start` 区别：`up` 对比配置，配置变化时**重建**容器；`start` 只把停止的容器再跑起来。改了 `compose.yaml` 后再 `up -d`，Compose 只重建变化的服务。
 
 ## 2. 代码更新后的重新部署
-
-最常用的组合拳，改完代码发布新版本：
 
 ```bash
 # 用 build 构建的服务：重新构建并重建容器
@@ -39,7 +37,7 @@ docker compose pull
 docker compose up -d
 ```
 
-只想强制重建某个服务：
+强制重建某个服务：
 
 ```bash
 docker compose up -d --build --force-recreate api
@@ -64,7 +62,7 @@ docker compose logs --tail 100 api
 docker compose stats
 ```
 
-`docker compose ps` 的真实输出（沿用 01 章的 demo 项目）：
+`docker compose ps` 输出（demo 项目）：
 
 ```text
 NAME         IMAGE       COMMAND                  SERVICE   CREATED          STATUS                    PORTS
@@ -72,9 +70,9 @@ demo-api-1   myapi:1.0   "uvicorn main:app --…"   api       36 seconds ago   U
 demo-db-1    mysql:8.0   "docker-entrypoint.s…"   db        40 seconds ago   Up 39 seconds (healthy)   3306/tcp, 33060/tcp
 ```
 
-比 `docker ps` 多一个 `SERVICE` 列；db 后面的 `(healthy)` 表示健康检查已通过（没配 healthcheck 的服务不会带这个标记）。
+比 `docker ps` 多 `SERVICE` 列；`(healthy)` 表示健康检查通过，未配 healthcheck 的服务无此标记。
 
-`docker compose logs -f api` 跟踪日志的效果——每行开头是**容器名**，多个服务的日志混在一起时靠它区分，`Ctrl+C` 退出：
+`docker compose logs -f api` 每行以容器名开头，`Ctrl+C` 退出：
 
 ```text
 demo-api-1  | INFO:     Started server process [1]
@@ -97,7 +95,7 @@ docker compose exec db mysql -uroot -p123456
 docker compose run --rm api alembic upgrade head
 ```
 
-`exec` 和 `run` 的区别：`exec` 是进入**正在运行**的容器；`run` 是**新起一个**临时容器来执行命令。
+`exec` 进入**正在运行**的容器；`run` 新起临时容器执行命令。
 
 ## 5. 构建相关
 
@@ -120,7 +118,7 @@ docker compose config
 docker compose config api
 ```
 
-它的输出就是**变量替换完成后的最终 YAML**。假设 `compose.yaml` 里写了 `MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}`、同目录 `.env` 里是 `DB_PASSWORD=123456`，那么 `docker compose config` 输出的片段：
+输出为变量替换后的最终 YAML。如 `compose.yaml` 写 `MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}`、同目录 `.env` 为 `DB_PASSWORD=123456`，输出片段：
 
 ```yaml
 name: demo
@@ -137,20 +135,18 @@ networks:
     name: demo_default
 ```
 
-`${DB_PASSWORD}` 已经被替换成了 `"123456"`——如果输出里仍是 `${DB_PASSWORD}` 字面量，说明变量没有来源（`.env` 不在当前目录、变量名拼写不一致），一眼就能定位问题。
-
-写完配置先 `docker compose config` 检查一遍，能提前发现缩进错误、变量没定义等问题。
+输出仍为 `${DB_PASSWORD}` 字面量时，变量无来源（`.env` 不在当前目录、变量名不一致）。写完配置先 `docker compose config` 检查缩进、变量未定义等问题。
 
 ## 7. 多环境：用 -f 叠加配置文件
 
-开发和生产的差异（端口、挂载、环境变量）可以拆成多个文件叠加：
+开发与生产差异（端口、挂载、环境变量）拆成多个文件叠加：
 
 ```bash
 # 基础配置 + 生产覆盖
 docker compose -f compose.yaml -f compose.prod.yaml up -d
 ```
 
-`compose.prod.yaml` 里只写差异部分，同名字段会覆盖基础文件：
+`compose.prod.yaml` 只写差异，同名字段覆盖基础文件：
 
 ```yaml
 services:
@@ -162,7 +158,7 @@ services:
 
 ## 8. 项目名的概念
 
-Compose 用「项目名」隔离不同项目（默认是目录名）。容器、网络、卷都会带上项目名前缀，比如 `blog-api-1`、`blog_default`。
+Compose 用「项目名」隔离不同项目（默认目录名），容器、网络、卷带项目名前缀，如 `blog-api-1`、`blog_default`。
 
 ```bash
 # 指定项目名（同一套配置起多套环境时有用）
@@ -172,7 +168,7 @@ docker compose -p blog-test up -d
 docker compose ls
 ```
 
-`docker compose ls` 的输出——每个项目一行，容器、网络、卷都带着项目名前缀（如 `blog-api-1`、`blog_default`），同一台机器上多项目互不干扰：
+`docker compose ls` 输出：
 
 ```text
 NAME                STATUS       CONFIG FILES
@@ -181,7 +177,7 @@ blog-test           running(4)   /opt/blog/compose.yaml
 fullstack-demo      exited(4)    /home/me/fullstack-demo/compose.yaml
 ```
 
-上面正是 `-p` 的用法效果：同一份 `/opt/blog/compose.yaml` 起了 `blog` 和 `blog-test` 两套互不影响的环境；`STATUS` 里的数字是该项目中的容器数。
+同一份 `/opt/blog/compose.yaml` 可用 `-p` 起 `blog`、`blog-test` 两套互不影响的环境；`STATUS` 数字为该项目容器数。
 
 ## 9. 命令速查表
 
@@ -199,9 +195,7 @@ fullstack-demo      exited(4)    /home/me/fullstack-demo/compose.yaml
 
 ## 小结
 
-- 日常 90% 的操作就是 `up -d`、`down`、`ps`、`logs -f`、`exec` 这五个
-- 发布新版本：自建镜像 `up -d --build`，远程镜像 `pull` + `up -d`
-- `docker compose config` 是排查配置问题的利器
-- `down -v` 会删卷，敲之前想清楚
-
-语法和命令都齐了，接下来动手做一个五服务的综合练习：[04-Compose全栈实战](04-Compose全栈实战.md)
+- 日常操作：`up -d`、`down`、`ps`、`logs -f`、`exec`。
+- 发新版：自建镜像 `up -d --build`，远程镜像 `pull` + `up -d`。
+- `docker compose config` 排查配置。
+- `down -v` 删除数据卷，执行前确认。

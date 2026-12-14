@@ -1,6 +1,6 @@
 # 02 部署 FastAPI 应用
 
-第二个实战：部署一个 Python 后端（以 FastAPI 为例，Flask / Django 思路完全一样），涵盖生产级 Dockerfile、环境变量管理和更新流程。
+Python 后端的容器化部署：生产级 Dockerfile、`.env` 环境变量管理、Nginx 反向代理、更新流程。下文以 FastAPI 为例，Flask / Django 思路相同。
 
 ## 1. 项目结构
 
@@ -129,7 +129,7 @@ docker compose logs -f api        # 看启动日志
 curl http://127.0.0.1:8000/health # {"status":"ok"}
 ```
 
-`docker compose logs -f api` 的启动日志长这样，看到 `Uvicorn running on` 那行就是启动成功：
+`docker compose logs -f api` 中出现 `Uvicorn running on` 即启动成功：
 
 ```text
 myapi-api-1  | INFO:     Will watch for changes in these directories: ['/app']
@@ -141,7 +141,7 @@ myapi-api-1  | INFO:     Application startup complete.
 
 ## 7. 前面挡一层 Nginx（推荐）
 
-后端一般不直接裸奔在公网，前面放 Nginx 做反向代理（Reverse Proxy）。打个比方：反向代理就像**公司总机**——外面的人只拨一个总机号码，总机再把电话转给对应的分机。客户端只访问 Nginx 一个入口，Nginx 再把请求转给藏在后面的后端服务。这样做的好处：HTTPS 证书、限流、静态文件、多应用共用 80 端口。
+后端一般不直接暴露在公网，前面放 Nginx 做反向代理（Reverse Proxy）：客户端只访问 Nginx 一个入口，Nginx 把请求转给后端。HTTPS 证书、限流、静态文件、多应用共用 80 端口都在 Nginx 层处理。
 
 宿主机 Nginx 的配置示例（Nginx 也可以容器化，见第 04 篇全栈部署）：
 
@@ -160,7 +160,7 @@ server {
 }
 ```
 
-这就是为什么 compose 里端口绑的是 `127.0.0.1:8000`：公网只暴露 Nginx 的 80/443，后端藏在本机。
+所以 compose 里端口绑 `127.0.0.1:8000`：公网只暴露 Nginx 的 80/443，后端只监听本机。
 
 ## 8. 日常更新流程
 
@@ -182,5 +182,3 @@ docker compose exec api alembic upgrade head
 - 配置走 `.env` + `env_file`，镜像里永远不放密码
 - 端口只绑 `127.0.0.1`，公网流量经 Nginx 反代
 - 加 `/health` 接口配合 healthcheck，`docker compose ps` 一眼看出服务是否健康
-
-下一篇部署编译型语言的代表：[03-部署Go应用](03-部署Go应用.md)

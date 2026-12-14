@@ -1,10 +1,10 @@
 # 02 安装 Docker
 
-本章把 Docker 环境装起来。三大平台的安装方式不同，选择你自己的系统看即可，服务器部署以 Linux 为准。
+Docker 在 Linux 上用官方脚本安装，Windows/macOS 用 Docker Desktop；装完配镜像加速，用 `docker run hello-world` 验证。
 
 ## 1. Linux 安装（推荐 Ubuntu / Debian）
 
-生产服务器基本都是 Linux，这也是最标准的安装方式。
+生产服务器以 Linux 为准。
 
 ### 1.1 官方脚本一键安装
 
@@ -54,7 +54,7 @@ Windows 上使用 **Docker Desktop**，底层跑在 WSL2（Windows 内置的 Lin
 
 ## 3. macOS 安装
 
-直接下载 [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/)，注意区分 Intel 芯片和 Apple 芯片（M 系列）两个版本。安装后启动 Docker Desktop 即可。
+下载 [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/)，注意区分 Intel 芯片和 Apple 芯片（M 系列）两个版本。安装后启动 Docker Desktop 即可。
 
 也可以用 Homebrew：
 
@@ -64,7 +64,7 @@ brew install --cask docker
 
 ## 4. 配置国内镜像加速
 
-国内直连 Docker Hub 拉取镜像经常超时，建议配置镜像加速地址。
+国内直连 Docker Hub 拉取镜像经常超时，需配置镜像加速地址。
 
 ### Linux
 
@@ -90,7 +90,7 @@ sudo systemctl restart docker
 
 打开 Docker Desktop → Settings → Docker Engine，在 JSON 配置里加入同样的 `registry-mirrors` 字段，点 Apply & Restart。
 
-> 镜像加速地址会随时间失效，如果拉取仍然超时，搜索「docker 镜像加速 可用」找最新可用地址即可。
+> 镜像加速地址会随时间失效，拉取仍超时时搜索「docker 镜像加速 可用」找最新可用地址。
 
 ## 5. 验证安装
 
@@ -105,9 +105,7 @@ docker info
 docker run hello-world
 ```
 
-三条命令各能看到什么：
-
-`docker info` 的输出很长，配置过镜像加速的话，找到 `Registry Mirrors` 一段——里面列出你配置的地址，就说明加速已生效：
+配置过镜像加速时，`docker info` 输出中 `Registry Mirrors` 一段列出配置的地址：
 
 ```text
 ...
@@ -122,7 +120,7 @@ docker run hello-world
 ...
 ```
 
-`docker run hello-world` 首次运行的完整输出长这样：
+`docker run hello-world` 首次运行输出：
 
 ```text
 Unable to find image 'hello-world:latest' locally
@@ -153,9 +151,9 @@ For more examples and ideas, visit:
  https://docs.docker.com/get-started/
 ```
 
-如果 `docker run hello-world` 输出了 `Hello from Docker!` 开头的一段文字，说明安装成功：Docker 成功拉取了镜像并启动了容器。
+输出 `Hello from Docker!` 表示安装成功：Docker 已拉取镜像并启动容器。
 
-顺便确认 Compose v2 也已就绪（Docker 24+ 默认自带）：
+确认 Compose v2 已就绪（Docker 24+ 默认自带）：
 
 ```bash
 docker compose version
@@ -173,9 +171,6 @@ docker compose version
 
 ## 小结
 
-- Linux 用官方脚本安装，Windows/macOS 用 Docker Desktop
-- 国内环境务必配置**镜像加速**
-- `docker run hello-world` 成功即代表环境就绪
-- Compose v2 已内置，命令是 `docker compose`（空格）
-
-环境就绪，下一章开始学最常用的命令：[03-镜像与容器操作](03-镜像与容器操作.md)
+- Linux 用官方脚本安装，Windows/macOS 用 Docker Desktop。
+- 国内环境配置**镜像加速**。
+- `docker run hello-world` 成功即代表环境就绪；Compose v2 命令是 `docker compose`（空格）。

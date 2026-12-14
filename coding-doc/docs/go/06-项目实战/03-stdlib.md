@@ -1,7 +1,7 @@
 # 6.3 常用标准库速览
 
 
-Go 标准库开箱即用：许多其他语言需要安装第三方库的功能，Go 标准库直接提供。本章按"函数表 + 短例子"组织，当速查手册用，每张表后附一句"怎么读"。
+Go 标准库开箱即用：许多其他语言需要安装第三方库的功能，Go 标准库直接提供。本章按「函数表 + 短例子」组织，当速查手册用。
 
 > `fmt` 在前五章已大量使用，`Println`/`Printf` 不再单独讲解。
 
@@ -23,7 +23,6 @@ Go 标准库开箱即用：许多其他语言需要安装第三方库的功能�
 | `strings.Fields("a b  c")` | 按空白拆分 | `["a" "b" "c"]` |
 | `strings.Repeat("ab", 3)` | 重复 n 次 | `"ababab"` |
 
-> 怎么读：这批函数名大多是完整问句——`Contains(s, "Go")` 读作"s 里包含 Go 吗"，`HasPrefix` 读作"有前缀吗"，`Index` 读作"Go 首次出现在第几位"。参数顺序统一是"先说处理谁，再说怎么处理"。
 
 ```go
 package main
@@ -60,7 +59,6 @@ func main() {
 | `strconv.ParseFloat("3.14", 64)` | 字符串 → float64 | `3.14, nil` |
 | `strconv.ParseBool("true")` | 字符串 → bool | `true, nil` |
 
-> 怎么读：`Atoi` = ASCII to int，**字符串转数字**；`Itoa` = int to ASCII，**数字转字符串**。方向看 to 的前后：Atoi 是 A → I，Itoa 是 I → A。
 
 ```go
 n, err := strconv.Atoi("42")             // 字符串 → int
@@ -69,7 +67,7 @@ f, err := strconv.ParseFloat("3.14", 64) // 字符串 → float64
 b, err := strconv.ParseBool("true")      // 字符串 → bool
 ```
 
-> ⚠️ Atoi / ParseXxx 都返回 `(值, error)`：解析失败（如 `Atoi("abc")`）会返回错误，不要忽略 err。
+> 注意：Atoi / ParseXxx 都返回 `(值, error)`：解析失败（如 `Atoi("abc")`）会返回错误，不要忽略 err。
 
 ## 三、time：时间处理
 
@@ -84,7 +82,6 @@ b, err := strconv.ParseBool("true")      // 字符串 → bool
 | `time.Sleep(d)` | 休眠一段时间 |
 | `time.Since(start)` | 从 start 到现在，常用于计时 |
 
-> 怎么读：`now.Format(模板)` 读作"按模板把时间排成字符串"；`t.Add(时长)` 读作"往后推一段时间"；`t2.Sub(t1)` 读作"t2 减 t1，相差多少"。
 
 ```go
 now := time.Now()
@@ -109,7 +106,7 @@ start := time.Now()
 fmt.Println("耗时：", time.Since(start))
 ```
 
-> ⚠️ **格式化模板由参考时间中的片段拼成**（`2006`=年、`01`=月、`02`=日、`15`=时、`04`=分、`05`=秒；美式顺序 1,2,3,4,5,6，方便记忆）。不一定要用全套，`2006-01`、`15:04` 这样的**子集写法同样合法**；但自创的 `yyyy` 之类片段不被识别，会被原样输出。
+> **格式化模板由参考时间中的片段拼成**（`2006`=年、`01`=月、`02`=日、`15`=时、`04`=分、`05`=秒；美式顺序 1,2,3,4,5,6，方便记忆）。不一定要用全套，`2006-01`、`15:04` 这样的**子集写法同样合法**；但自创的 `yyyy` 之类片段不被识别，会被原样输出。
 
 ## 四、os：文件与系统交互
 
@@ -124,7 +121,6 @@ fmt.Println("耗时：", time.Since(start))
 | `os.Remove("file.txt")` | 删除文件 |
 | `os.Stat("file.txt")` | 获取文件信息（常用来判断文件是否存在） |
 
-> 怎么读：函数名就是动作本身——`ReadFile` 读作"读整个文件"，`WriteFile` 读作"写整个文件"，`Getenv` 读作"取环境变量"；`os.Args` 是命令行参数切片，第一个元素是程序名。
 
 ```go
 data, err := os.ReadFile("config.txt")     // 读整个文件
@@ -138,7 +134,7 @@ if _, err := os.Stat("config.txt"); os.IsNotExist(err) {
 }
 ```
 
-> ⚠️ `os.Exit` 之后 defer 不会执行，不要把它放在有清理逻辑的函数里。
+> `os.Exit` 之后 defer 不会执行，不要把它放在有清理逻辑的函数里。
 
 ## 五、encoding/json：JSON 序列化
 
@@ -150,7 +146,6 @@ if _, err := os.Stat("config.txt"); os.IsNotExist(err) {
 | tag `` `json:"name"` `` | 指定 JSON 字段名 |
 | tag `` `json:"email,omitempty"` `` | 零值时省略该字段 |
 
-> 怎么读：`Marshal` 读作"把结构体**打包**成 JSON"，`Unmarshal` 读作"把 JSON **拆包**装进结构体"——一对反方向的操作。Unmarshal 必须传指针：json 包要往你的变量里写数据，不传指针它改不到。
 
 ```go
 type User struct {
@@ -174,8 +169,8 @@ err = json.Unmarshal([]byte(jsonStr), &u2)
 fmt.Println(u2.Name)          // 李四
 ```
 
-- ⚠️ **字段必须大写开头**才能被序列化（小写字段 json 包看不见，静默忽略）
-- ⚠️ **Unmarshal 必须传指针** `&u2`：传值调用会直接返回 error（`json: Unmarshal(non-pointer main.User)`）、结构体保持零值；若你连这个 error 都没看，看起来就像“成功了但没数据”
+- **字段必须大写开头**才能被序列化（小写字段 json 包看不见，静默忽略）
+- **Unmarshal 必须传指针** `&u2`：传值调用会直接返回 error（`json: Unmarshal(non-pointer main.User)`）、结构体保持零值；若你连这个 error 都没看，容易误判为成功但无数据
 
 ## 六、math/rand：随机数
 
@@ -185,7 +180,6 @@ fmt.Println(u2.Name)          // 李四
 | `rand.Float64()` | [0.0, 1.0) 的随机小数 |
 | `rand.Shuffle(len(nums), swap)` | 随机打乱切片 |
 
-> 怎么读：`rand.Intn(100)` 读作"随机取一个 0 到 99 的整数"——n 本身不包含在内。
 
 ```go
 rand.Intn(100)        // [0, 100) 的随机整数
@@ -210,7 +204,6 @@ rand.Shuffle(len(nums), func(i, j int) {
 | 2. 读一行 | `name, _ := reader.ReadString('\n')` | 读到回车为止 |
 | 3. 清理 | `name = strings.TrimSpace(name)` | 去掉末尾换行符 |
 
-> 怎么读：`ReadString('\n')` 读作"一直读到换行符为止"——换行符本身也被读进来了，所以第三步要用 TrimSpace 清理。
 
 ```go
 reader := bufio.NewReader(os.Stdin)
@@ -222,7 +215,7 @@ name = strings.TrimSpace(name)          // 去掉末尾换行符
 fmt.Println("你好，", name)
 ```
 
-> 💡 简单场景也可以用 `fmt.Scanln(&name)`，但它遇到空格就断，`bufio.Reader` 更可靠。
+> 简单场景也可以用 `fmt.Scanln(&name)`，但它遇到空格就断，`bufio.Reader` 更可靠。
 
 ## 八、net/http：几行代码起一个 Web 服务（预告）
 
@@ -243,9 +236,8 @@ func main() {
 }
 ```
 
-> 怎么读：`HandleFunc(路径, 处理函数)` 读作"访问这个路径时，执行这个函数"；`ListenAndServe(":8080", nil)` 读作"在 8080 端口开始监听服务"。
 
-运行后浏览器访问 `http://localhost:8080` 即可。Web 开发是学完本教程后的绝佳进阶方向。
+运行后浏览器访问 `http://localhost:8080` 即可。
 
 ## 九、net/http 客户端：把数据拿回来
 
@@ -326,5 +318,3 @@ resp, err = client.Get("http://localhost:8080/")   // 复用上面的 resp/err�
 - JSON 三步走：结构体打 tag → `Marshal` 出去 → `Unmarshal`（传指针）回来
 - 时间格式化用参考时间 `2006-01-02 15:04:05`，不是 yyyy-MM-dd
 - HTTP 客户端：`http.Get` 拿响应 → 先判 `StatusCode` → `defer Body.Close()` 后 `io.ReadAll` 读内容；怕卡住就给 `http.Client` 设 `Timeout`
-
-下一章进入数据库操作：[7.1 认识 GORM 与连接数据库](../07-GORM数据库操作/01-gorm-intro.md)

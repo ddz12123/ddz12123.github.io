@@ -1,26 +1,21 @@
 # 1.2 安装 Go 开发环境
 
+安装 Go 即安装三部分内容：**编译器**（把代码翻译成机器码）、**标准库**（官方自带的常用代码）、**go 命令**（命令行工具）。本教程适用于 Go 1.22 及以上版本。
 
-## 一、安装 Go
-
-安装 Go，装的其实是三样东西：**编译器**（把你的代码翻译成机器码）、**标准库**（官方自带的常用代码）、**go 命令**（以后每天都要敲的命令行工具）。一个安装包全部搞定。
-
-### 下载地址
+## 下载与安装
 
 - 官网：<https://go.dev/dl/>
 - 国内镜像（官网慢时用）：<https://golang.google.cn/dl/>
 
-下载**最新稳定版**即可。本教程内容适用于 Go 1.22 及以上任何版本——2.4 节会用到的 range 整数语法从 1.22 才有。
+下载**最新稳定版**即可。2.4 节用到的 range 整数语法从 Go 1.22 才有，低于该版本会编译报错。
 
-### 各系统安装步骤
-
-**Windows**
+### Windows
 
 1. 下载 `go1.xx.x.windows-amd64.msi` 安装包
 2. 双击运行，一路"下一步"（默认安装到 `C:\Program Files\Go`）
 3. 安装程序会自动配置好环境变量
 
-**macOS**
+### macOS
 
 方式一：下载 `go1.xx.x.darwin-arm64.pkg`（Apple 芯片）或 `darwin-amd64.pkg`（Intel 芯片），双击安装。
 
@@ -30,7 +25,7 @@
 brew install go
 ```
 
-**Linux**
+### Linux
 
 ```bash
 # 先把压缩包下载好（版本号换成最新的），确认下载成功后再删旧版解压，顺序别反（下载失败时旧版还在）
@@ -44,7 +39,7 @@ echo 'export PATH=$PATH:/usr/local/go/bin' >> ~/.bashrc
 source ~/.bashrc
 ```
 
-## 二、验证安装
+## 验证安装
 
 打开终端（Windows 上用 PowerShell 或 CMD），输入：
 
@@ -52,23 +47,21 @@ source ~/.bashrc
 go version
 ```
 
-> 命令怎么读：`go version` 读作——报告当前安装的 Go 版本号。
+输出版本号说明安装成功，例如：
 
-输出类似下面的内容，说明安装成功：
-
-```
+```text
 go version go1.22.5 windows/amd64
 ```
 
 > 出现"不是内部或外部命令"/"command not found"：环境变量没配置好。Windows 用户重启一下终端（或电脑）再试；Linux 用户检查 PATH 是否包含 `/usr/local/go/bin`。
 
-## 三、三个必须认识的配置变量
+## 三个必须认识的配置变量
 
-终端输入 `go env` 会打印几十个配置项——它相当于 Go 的"设置面板"。全都不用背，但有 3 个必须认识，网上教程、报错信息、面试题里全是它们。
+`go env` 打印全部配置项，其中三个必须认识。
 
 ### GOROOT：Go 的安装目录
 
-GOROOT 里面放着编译器、标准库的源码。查看：
+GOROOT 存放编译器和标准库源码：
 
 ```bash
 go env GOROOT
@@ -76,11 +69,11 @@ go env GOROOT
 # macOS/Linux 通常是 /usr/local/go
 ```
 
-关于它只需要记一句话：**GOROOT 由安装程序自动设好，永远不要手动改它，也不要把你的代码放进去**。老教程让你配置 GOROOT 环境变量——现代 Go 完全不需要。
+**GOROOT 由安装程序自动设好，永远不要手动改它，也不要把代码放进去**。现代 Go 不需要手动配置 GOROOT 环境变量。
 
 ### GOPATH：依赖缓存与工具目录
 
-GOPATH 存放"下载的依赖"和"安装的工具"，默认在用户目录下：
+GOPATH 存放下载的依赖和安装的工具，默认在用户目录下：
 
 ```bash
 go env GOPATH
@@ -90,35 +83,23 @@ go env GOPATH
 
 内部结构：
 
-```
+```text
 ~/go
 ├── pkg/mod/    ← 下载的所有第三方库缓存在这（全部项目共用，不会重复下载）
 └── bin/        ← go install 安装的命令行工具放这
 ```
 
-⚠️ **辨别老教程的标志**：2016 年以前（Go Modules 出现之前）的 Go 要求把自己的代码放进 `GOPATH/src` 目录才能编译；后来模块过渡期（Go 1.11~1.12 刚推出 Modules 时）曾用 `GO111MODULE` 开关在老模式与模块模式间切换。看到要求把代码放进 GOPATH/src 的教程，就是老教程了。
+2016 年以前（Go Modules 出现之前）的 Go 要求把代码放进 `GOPATH/src` 才能编译；Go 1.11~1.12 推出 Modules 时曾用 `GO111MODULE` 开关切换老模式与模块模式。要求把代码放进 GOPATH/src、配置 GO111MODULE 的教程是老教程，直接跳过。
 
-现代 Go（1.16+）用 **Go Modules** 管理项目：代码想放哪就放哪，每个项目靠一个 `go.mod` 文件记录依赖（1.4 节细讲）。看到"把代码放到 GOPATH/src""配置 GO111MODULE"的教程，直接跳过。
-
-今天的 GOPATH 只剩"依赖缓存 + 工具目录"一个角色，默认值就很好，**不需要配置**。
+现代 Go（1.16+）用 **Go Modules** 管理项目：代码可放在任意目录，每个项目靠 `go.mod` 记录依赖（1.4 节）。今天的 GOPATH 只作依赖缓存和工具目录，默认值即可，**不需要配置**。
 
 ### GOPROXY：依赖下载源（中国大陆用户必改）
 
-Go 下载第三方库时默认访问国外服务器，国内网络经常连不上。执行一条命令换成国内代理：
+Go 下载第三方库默认访问国外服务器，国内网络经常连不上。换成国内代理（`-w` 表示把配置写入 Go 设置，一次配置永久生效）：
 
 ```bash
 go env -w GOPROXY=https://goproxy.cn,direct
 ```
-
-拆解一下这条命令：
-
-```
-go env -w GOPROXY=https://goproxy.cn,direct
-       ↑
-       -w = write —— 把后面的配置写进 Go 的设置，一次配置，永久生效
-```
-
-读作：把依赖下载源 GOPROXY 设置为 goproxy.cn（七牛云维护的国内镜像），镜像取不到时直连源站（direct）。
 
 配置完验证：
 
@@ -135,39 +116,35 @@ go env GOPROXY
 | `GOPATH` | 依赖缓存 + 工具目录 | 什么都不做，默认就好 |
 | `GOPROXY` | 依赖下载源 | 国内用户改成 goproxy.cn |
 
-## 四、安装编辑器：VS Code
-
-新手推荐 **VS Code**（免费、轻量、Go 支持极好）：
+## 安装编辑器：VS Code
 
 1. 下载安装 VS Code：<https://code.visualstudio.com/>
 2. 打开 VS Code，点左侧扩展图标，搜索 **Go**，安装 Go Team at Google 出品的官方扩展
-3. 随便打开一个 `.go` 文件时，右下角会提示安装 `gopls` 等工具，点击 **Install All**，等待安装完成
+3. 打开一个 `.go` 文件时，右下角会提示安装 `gopls` 等工具，点击 **Install All**，等待安装完成
 
-装好之后获得：代码自动补全、保存时自动格式化、错误实时提示、点击跳转到定义。
+装好后可使用代码自动补全、保存时自动格式化、错误实时提示、点击跳转到定义。
 
-其他选择：JetBrains 的 **GoLand** 是最强的 Go IDE（收费，学生免费）；用惯 Vim/Neovim 的也有很好的 Go 插件。新手直接选 VS Code 即可。
+其他选择：JetBrains 的 **GoLand** 是最强的 Go IDE（收费，学生免费）；Vim/Neovim 也有 Go 插件。
 
-## 五、创建学习目录
+## 创建学习目录
 
 ```bash
 # Windows (PowerShell)
-mkdir D:\go-learn    # mkdir = make directory：创建目录
-cd D:\go-learn       # cd = change directory：切换到这个目录
+mkdir D:\go-learn
+cd D:\go-learn
 
 # macOS / Linux
 mkdir ~/go-learn
 cd ~/go-learn
 ```
 
-用 VS Code 打开这个目录（菜单：文件 → 打开文件夹），后面的学习代码都放这里。
+用 VS Code 打开该目录，后面的学习代码放这里。
 
-## 六、安装自查清单
-
-进入下一节之前，做完这 3 项检查：
+## 安装自查清单
 
 1. `go version` —— 能打印出版本号，如 `go version go1.22.5 windows/amd64`
 2. `go env GOPROXY` —— 国内用户确认输出为 `https://goproxy.cn,direct`
-3. `go env GOPATH` —— 记住这个目录，以后下载的第三方库都缓存在它的 `pkg/mod` 里
+3. `go env GOPATH` —— 记住该目录，第三方库缓存在它的 `pkg/mod` 里
 
 ## 新手常见坑
 
@@ -184,5 +161,3 @@ cd ~/go-learn
 - 三大环境变量：`GOROOT`（安装目录，别碰）、`GOPATH`（依赖缓存，默认就好）、`GOPROXY`（国内用户务必改成 goproxy.cn）
 - "把代码放 GOPATH/src" 是老教程的标志，现代 Go 用 Modules，代码随便放
 - 编辑器选 VS Code + Go 官方扩展
-
-下一节：[1.3 第一个程序 Hello World](03-hello-world.md)

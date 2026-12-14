@@ -1,6 +1,6 @@
 # 02 Compose 配置详解
 
-本章系统过一遍 `compose.yaml` 里最常用的配置项。不用背，写的时候回来查即可，但每一项都建议看一遍知道有这个东西。
+`compose.yaml` 常用配置项：镜像来源、端口、环境变量、挂载、重启策略、依赖与健康检查、网络及其他选项。
 
 ## 1. image 与 build：镜像从哪来
 
@@ -22,7 +22,7 @@ services:
     image: myweb:1.0              # 构建出来的镜像叫这个名字
 ```
 
-用了 `build` 的服务，改了代码后要用 `docker compose up -d --build` 重新构建。
+用 `build` 的服务改代码后，用 `docker compose up -d --build` 重新构建。
 
 ## 2. ports：端口映射
 
@@ -34,7 +34,7 @@ services:
       - "127.0.0.1:3306:3306"   # 只绑定本机，不对公网开放
 ```
 
-> YAML 的坑：端口要**加引号**。`80:80` 不加引号在某些情况下会被 YAML 解析成六十进制数字。
+> 端口要**加引号**：`80:80` 不加引号在某些情况下会被 YAML 解析为六十进制数字。
 
 ## 3. environment 与 env_file：环境变量
 
@@ -53,16 +53,16 @@ services:
       - .env
 ```
 
-`.env` 文件内容就是普通的 `KEY=VALUE`：
+`.env` 内容为 `KEY=VALUE`：
 
 ```text
 DATABASE_URL=mysql+pymysql://root:123456@db:3306/blog
 SECRET_KEY=your-secret-key
 ```
 
-> 最佳实践：`.env` 加进 `.gitignore`，仓库里放一份 `.env.example` 模板。
+> `.env` 加进 `.gitignore`，仓库里放 `.env.example` 模板。
 
-另外，`compose.yaml` 本身也可以引用变量（来自 shell 环境或同目录的 `.env`）：
+`compose.yaml` 本身可引用变量（来自 shell 环境或同目录 `.env`）：
 
 ```yaml
 services:
@@ -74,7 +74,7 @@ services:
 
 ## 4. volumes：挂载
 
-和 `docker run -v` 的规则一样，带 `/` 的是路径挂载，不带的是命名卷：
+与 `docker run -v` 规则相同，带 `/` 为路径挂载，不带为命名卷：
 
 ```yaml
 services:
@@ -88,7 +88,7 @@ volumes:
   mysql-data:
 ```
 
-> 相对路径（`./xxx`）是相对于 `compose.yaml` 所在目录，这点比 `docker run` 方便，写相对路径就行。
+> 相对路径（`./xxx`）相对于 `compose.yaml` 所在目录。
 
 ## 5. restart：重启策略
 
@@ -107,7 +107,7 @@ services:
 
 ## 6. depends_on 与 healthcheck：启动顺序
 
-上一章讲过基本用法，这里给一份可以直接抄的数据库等待模板：
+可直接套用的数据库等待模板：
 
 ```yaml
 services:
@@ -141,7 +141,7 @@ services:
 
 ## 7. networks：自定义网络
 
-默认所有服务在同一个自动创建的网络里，一般够用。需要隔离时才自定义，比如「前端能访问后端，但不能直连数据库」：
+默认所有服务在同一自动创建的网络，需要隔离时自定义，如「前端能访问后端，但不能直连数据库」：
 
 ```yaml
 services:
@@ -226,9 +226,7 @@ volumes:
 
 ## 小结
 
-- `image` 用现成镜像，`build` 从 Dockerfile 构建
-- 端口加引号；数据库尽量不映射端口或只绑 `127.0.0.1`
-- 敏感配置放 `.env`（记得 gitignore），模板放 `.env.example`
-- `restart: unless-stopped` + `healthcheck` + 日志大小限制，是生产环境三件套
-
-下一章学习日常操作命令：[03-Compose常用命令](03-Compose常用命令.md)
+- `image` 用现成镜像，`build` 从 Dockerfile 构建。
+- 端口加引号；数据库不映射端口或只绑 `127.0.0.1`。
+- 敏感配置放 `.env`（加 `.gitignore`），模板放 `.env.example`。
+- `restart: unless-stopped` + `healthcheck` + 日志大小限制。

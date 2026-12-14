@@ -1,16 +1,16 @@
 # 05 实战：部署 Python 项目
 
-后端项目和前端不同：产物不是静态文件，而是**要一直跑着的服务进程**，部署时必须让新代码替换旧进程。本篇以 FastAPI 项目为例，走**Docker 镜像**部署路线——Jenkins 构建镜像推到镜像仓库，服务器拉镜像重启容器。
+后端项目的产物不是静态文件，而是**持续运行的服务进程**，部署时必须用新代码替换旧进程。下文以 FastAPI 项目为例，走**Docker 镜像**路线：Jenkins 构建镜像推送到镜像仓库，服务器拉取镜像并重启容器。
 
-## 1. 为什么后端推荐走镜像？
+## 1. 镜像方案的优势
 
-前一章前端是「传文件」，后端如果也传文件（拉代码到服务器再 pip install），会遇到：
+前端只需传文件；后端若同样在服务器上拉代码再 `pip install`，会遇到：
 
 - 服务器上要装 Python、装依赖，版本漂移没人管
 - 依赖装一半失败，服务就起不来了
 - 回滚困难：旧代码还得再拉一遍
 
-镜像方案把「代码 + 依赖 + 运行时」冻结成一个不可变的包：
+镜像方案把代码、依赖、运行时固定为一个不可变包：
 
 ```mermaid
 flowchart TD
@@ -20,7 +20,7 @@ flowchart TD
     reg --> deploy["SSH 到服务器：docker compose pull && up -d"]
 ```
 
-回滚 = 把版本号改回去重新 up，秒级完成。
+回滚只需把版本号改回旧值再 `up -d`。
 
 ## 2. 前置条件
 
@@ -138,9 +138,9 @@ services:
 
 服务器要先 `docker login` 一次镜像仓库（凭据会记住），之后流水线里的 `docker compose pull` 才拉得动私有镜像。
 
-## 5. 怎么回滚？
+## 5. 回滚
 
-镜像方案的最大福利。假设 build-45 出了 bug，回到 build-44：
+假设 `build-45` 有问题，需回到 `build-44`：
 
 ```bash
 # 在服务器上
@@ -149,11 +149,11 @@ cd /opt/fastapi-app
 docker compose up -d
 ```
 
-或者更规范一点：Jenkins 建一个「参数化任务」，输入版本号一键回滚，思路相同。
+更规范的做法：在 Jenkins 建参数化任务，输入版本号执行回滚，步骤相同。
 
-## 6. 变体：不用镜像仓库的简化版
+## 6. 变体：不使用镜像仓库
 
-个人项目只有一台服务器、不想注册镜像仓库？可以把「构建镜像」挪到服务器上做：
+只有一台服务器、不注册镜像仓库时，可把构建挪到服务器上执行：
 
 ```groovy
 stage('部署') {
@@ -171,9 +171,9 @@ stage('部署') {
 }
 ```
 
-简单粗暴，但构建吃的是**生产服务器**的 CPU/内存，项目大了会影响线上服务——所以它只适合小项目，团队项目老老实实走镜像仓库。
+代价是构建占用**生产服务器**的 CPU/内存，项目规模大时会影响线上服务，只适合小项目；团队项目仍走镜像仓库。
 
-## 7. 高频坑：docker build 报 daemon socket 权限错误
+## 7. 常见错误：docker build 报 daemon socket 权限错误
 
 流水线在「构建镜像」阶段挂掉，控制台报：
 
@@ -182,13 +182,13 @@ permission denied while trying to connect to the Docker daemon socket
 at unix:///var/run/docker.sock: ... dial unix /var/run/docker.sock: connect: permission denied
 ```
 
-**原因**：容器里的 jenkins 用户（默认 uid 1000）访问不了宿主机的 `/var/run/docker.sock`（属主 root、权限 660）。`docker build` 实际是连这个 socket 指挥宿主机 Docker，没权限自然被拒。
+**原因**：容器里的 jenkins 用户（默认 uid 1000）访问不了宿主机的 `/var/run/docker.sock`（属主 root、权限 660）。`docker build` 实际是通过这个 socket 调用宿主机 Docker，无权限即被拒绝。
 
-解法（按推荐顺序）：
+处理方式（按推荐顺序）：
 
 1. 确认 Jenkins 的 compose.yaml 里写了 `user: root`（[02-安装Jenkins](02-安装Jenkins.md) 的配置本来就带），然后 `docker compose up -d` 重建容器
 2. 更收敛的做法：不用 root，改挂组——把宿主机 docker 组的 gid（`getent group docker | cut -d: -f3` 查）通过 `group_add` 传给容器，让 jenkins 用户以 docker 组身份访问 socket
-3. `chmod 666 /var/run/docker.sock` 能临时救急，但宿主机重启就失效，且等于把 Docker 开放给本机所有用户，不推荐
+3. `chmod 666 /var/run/docker.sock` 可临时解决，但宿主机重启后失效，且等于把 Docker 开放给本机所有用户，不推荐
 
 修好后在 Jenkins 容器里验证：
 
@@ -202,6 +202,4 @@ docker exec jenkins docker version   # Client 和 Server 信息都打印出来�
 - 镜像 tag 用 `${BUILD_NUMBER}`，每个版本可追溯、可回滚
 - 仓库凭据用 `withCredentials` 注入，`--password-stdin` 避免密码出现在命令行
 - `.env` 留在服务器本地，镜像里不放任何密钥
-- `post.always` 里清理本地镜像 + `docker image prune`，防磁盘爆满
-
-最后一战，编译型语言的部署：[06-部署Go项目](06-部署Go项目.md)
+- `post.always` 里清理本地镜像 + `docker image prune`，避免磁盘占满

@@ -1,11 +1,8 @@
 # 3.1 JSON 绑定与参数校验
 
+`c.ShouldBindJSON(&v)` 把 JSON 请求体读入结构体并按 `binding` 标签校验，失败时返回 err，由处理函数决定回什么响应。
 
-## 一、没有绑定时，读 JSON 有多麻烦？
-
-客户端 POST 过来 `{"name":"apple","price":5}`。标准库要先读请求体、再用 `encoding/json` 反序列化、再逐个字段检查——代码要写一长串。Gin 的绑定把这件事收成一行。
-
-## 二、ShouldBindJSON：读成结构体
+## 一、ShouldBindJSON：读成结构体
 
 ```go
 package main
@@ -31,14 +28,14 @@ func main() {
 }
 ```
 
-拆解技巧——结构体头上挂了两种标签，各管一件事：
+结构体标签分工：
 
 | 标签 | 谁读的 | 干什么 |
 |------|--------|--------|
-| `json:"name"` | `encoding/json` | 告诉解析器"JSON 的 `name` 字段对应 Go 的 `Name`" |
-| `binding:"required,min=2"` | 校验器 | 校验规则：必填（required），且长度至少 2（min=2） |
+| `json:"name"` | `encoding/json` | JSON 的 `name` 字段对应 Go 的 `Name` |
+| `binding:"required,min=2"` | 校验器 | 必填（required），且长度至少 2（min=2） |
 
-校验规则的常用写法：
+校验规则常用写法：
 
 | 规则 | 含义 | 适用字段 |
 |------|------|---------|
@@ -49,7 +46,7 @@ func main() {
 | `email` | 必须是邮箱格式 | string |
 | `oneof=a b c` | 只能取其中一个值 | string（如状态枚举） |
 
-## 三、跑三个请求验证
+## 二、三个请求验证
 
 合法请求：
 
@@ -57,17 +54,17 @@ func main() {
 curl -X POST http://localhost:8080/items -H "Content-Type: application/json" -d '{"name":"apple","price":5}'
 ```
 
-返回状态码 201，内容：`{"name":"apple","price":5}`。
+返回 201，内容：`{"name":"apple","price":5}`。
 
-违规请求 1——名字太短：
+名字太短：
 
 ```bash
 curl -X POST http://localhost:8080/items -H "Content-Type: application/json" -d '{"name":"a","price":5}'
 ```
 
-返回 400，内容：`{"error":"Key: 'CreateItem.Name' Error:Field validation for 'Name' failed on the 'min' tag"}`——报错信息直接告诉你：字段 `Name` 没通过 `min` 规则。
+返回 400，内容：`{"error":"Key: 'CreateItem.Name' Error:Field validation for 'Name' failed on the 'min' tag"}`，指明字段 `Name` 没通过 `min` 规则。
 
-违规请求 2——缺了价格：
+缺价格：
 
 ```bash
 curl -X POST http://localhost:8080/items -H "Content-Type: application/json" -d '{"name":"apple"}'
@@ -75,30 +72,28 @@ curl -X POST http://localhost:8080/items -H "Content-Type: application/json" -d 
 
 返回 400，内容：`{"error":"Key: 'CreateItem.Price' Error:Field validation for 'Price' failed on the 'required' tag"}`。
 
-> 校验失败回 400 是约定：**客户端传错参数 → 400**。报错原文偏"给程序员看"，真实项目常把它翻译成统一的错误格式（下一节讲）再返回。
+校验失败回 400：客户端传错参数回 400。报错原文适合记日志，真实项目翻译成统一错误格式（见 3.2）再返回。
 
-## 四、ShouldBindJSON 与 BindJSON 选哪个？
+## 三、ShouldBindJSON 与 BindJSON
 
 | 方法 | 绑定失败时 | 建议 |
 |------|-----------|------|
-| `c.ShouldBindJSON(&v)` | 只返回 err，由你决定回什么 | ✅ 新手用这个，控制权在自己手里 |
-| `c.BindJSON(&v)` | 自动回 400 并 Abort 掉**后续 handler**；但**当前函数**里它后面的代码仍会继续执行，必须自己 `return` | 简单场景可用，但回什么格式由框架定，不灵活 |
+| `c.ShouldBindJSON(&v)` | 只返回 err，由你决定回什么 | 控制权在自己手里 |
+| `c.BindJSON(&v)` | 自动回 400 并 Abort 后续 handler；当前函数里它后面的代码仍继续执行，必须自己 `return` | 简单场景可用，但响应格式由框架定，不灵活 |
 
-除了 JSON，一套绑定方法还覆盖其他来源：`ShouldBindQuery` 读查询参数、`ShouldBindWith` 用你指定的方式。原理一样：**传结构体指针进去，Gin 填充+校验，出错返回 err**。
+其他来源用对应绑定方法：`ShouldBindQuery` 读查询参数，`ShouldBindWith` 用指定方式。原理相同：传结构体指针，Gin 填充并校验，出错返回 err。
 
 ## 新手常见坑
 
 | 现象 | 原因 | 解决 |
 |------|------|------|
-| 字段永远是零值（读不到数据） | `json:"name"` 与客户端发的 JSON key 对不上，或 binding 结构体忘了 `&` | key 逐字对齐；`ShouldBindJSON(&in)` 别漏 `&` |
-| 校验不生效 | 规则写错位置（写进了 `json` 标签）或用了 `ShouldBind` 前没有 `binding` 标签 | 规则写在 `binding:"..."` 标签里 |
-| `required` 对数字 0 报错疑惑 | 0 是 int 的零值，"必填"判断为未填 | 需要允许 0 时改用指针字段或调整规则 |
-| 请求体不是合法 JSON 直接 400 | 客户端发的格式坏了（少了引号等） | 400 是正确行为；回的 err 会说明解析错误 |
+| 字段永远是零值（读不到数据） | `json:"name"` 与客户端 JSON key 对不上，或 binding 少了 `&` | key 逐字对齐；`ShouldBindJSON(&in)` 别漏 `&` |
+| 校验不生效 | 规则写进了 `json` 标签，或结构体没有 `binding` 标签 | 规则写在 `binding:"..."` 标签里 |
+| `required` 对数字 0 报错 | 0 是 int 零值，判为未填 | 需要允许 0 时改用指针字段或调整规则 |
+| 请求体不是合法 JSON 直接 400 | 客户端格式坏了（少了引号等） | 400 是正确行为；err 说明解析错误 |
 
 ## 本节小结
 
-- `c.ShouldBindJSON(&结构体)` 一行完成"读 JSON + 填字段 + 跑校验"，失败返回 err
-- `json` 标签管字段对应、`binding` 标签管校验规则，两者别混
-- 校验失败回 400，err 信息会指出哪个字段、哪条规则没通过
-
-下一节：[3.2 响应、状态码与统一响应格式](02-响应状态码与统一响应格式.md)
+- `c.ShouldBindJSON(&结构体)` 完成读 JSON、填字段、跑校验，失败返回 err。
+- `json` 标签管字段对应，`binding` 标签管校验规则。
+- 校验失败回 400，err 指出哪个字段、哪条规则没通过。

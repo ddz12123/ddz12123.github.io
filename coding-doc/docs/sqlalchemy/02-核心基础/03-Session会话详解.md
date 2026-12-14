@@ -1,27 +1,21 @@
 # 2.3 Session：与数据库对话的窗口
 
-> Session 是 ORM 世界里你打交道最多的对象——所有增删改查都经过它。它也是新手最容易犯迷糊的地方。本节把它的工作机制讲透。
-
-## 一、Session 是什么？
-
-可以把 Session 想象成一个**购物车 + 记账本**：
-
-- 你把新对象 `add` 进来（放进购物车）
-- 你修改已有对象的属性（记账本记下改动）
-- 最后 `commit()` 一次性结算（把所有改动打包发给数据库）
+Session 是增删改查的入口：新增对象或修改属性只是登记，`commit()` 才一次性写入数据库。
 
 ```python
 from sqlalchemy.orm import Session
 
 with Session(engine) as session:
     user = User(name="张三", email="zs@example.com", age=25)
-    session.add(user)      # 放入购物车（数据库还没变！）
+    session.add(user)      # 放入购物车（数据库还没变）
     session.commit()       # 结算（此刻才真正执行 INSERT）
 ```
 
-## 二、两种创建方式
+（假定已定义 `User` 模型与 `engine`，见 2.1、2.2。）
 
-### 方式一：直接创建（脚本、简单场景）
+## 两种创建方式
+
+直接创建，适合脚本和简单场景：
 
 ```python
 from sqlalchemy.orm import Session
@@ -30,7 +24,7 @@ with Session(engine) as session:
     ...
 ```
 
-### 方式二：sessionmaker 工厂（正式项目标准做法）
+用 `sessionmaker` 工厂：
 
 ```python
 from sqlalchemy.orm import sessionmaker
@@ -43,11 +37,11 @@ with SessionLocal() as session:
     ...
 ```
 
-`sessionmaker` 的好处是把配置（绑定哪个 engine 等）集中在一处。**FastAPI 项目里用的就是这种方式**（第 6 章见）。
+`sessionmaker` 把配置（绑定哪个 engine 等）集中在一处，FastAPI 项目使用这种方式（见第 6 章）。
 
-> 📌 与 Engine 相反：**Engine 全局只要一个，而 Session 用完就扔**——每个请求/每个任务单元创建一个新 Session，短暂使用后关闭。千万不要搞一个全局 Session 到处用（并发时会出大乱子）。
+与 Engine 相反：Engine 全局只有一个，Session 用完即关。每个请求或任务单元创建一个新 Session，不要用全局 Session（并发下会互相干扰）。
 
-## 三、核心方法总览
+## 核心方法
 
 | 方法 | 作用 |
 |------|------|
@@ -63,27 +57,25 @@ with SessionLocal() as session:
 | `session.flush()` | 把待办 SQL 发给数据库执行，但**不提交**事务 |
 | `session.close()` | 关闭会话（with 语法会自动调用） |
 
-## 四、关键机制：改对象属性 = 自动记账
+## 修改属性自动追踪（dirty tracking）
 
-Session 有个"魔法"：**从它查出来的对象，你直接改属性，它自己就知道**，commit 时会自动生成 UPDATE。
+从 Session 查出的对象直接改属性，commit 时自动生成 UPDATE：
 
 ```python
 with Session(engine) as session:
     user = session.get(User, 1)     # 查出 id=1 的用户
-    user.age = 26                   # 直接改属性——Session 已悄悄记下这笔账
+    user.age = 26                   # 直接改属性，Session 已记下这笔账
     session.commit()                # 自动执行 UPDATE users SET age=26 WHERE id=1
 ```
 
-不需要什么 `session.update(user)`（根本没有这个方法）。这个机制叫**脏数据追踪（dirty tracking）**。
+没有 `session.update(user)` 方法，这个机制叫脏数据追踪（dirty tracking）。
 
-## 五、对象的四种状态（理解 Session 的钥匙）
-
-一个模型对象相对于 Session 有四种状态：
+## 对象的四种状态
 
 ```mermaid
 flowchart LR
-    t["Transient（游离态）<br/>刚 new 出来，和数据库无关"]
-    p["Pending（待定态）<br/>进了购物车，还没写库"]
+    t["Transient（游离态）<br/>刚创建，和数据库无关"]
+    p["Pending（待定态）<br/>已 add 登记，未写入数据库"]
     per["Persistent（持久态）<br/>数据库里有对应行，且被 session 跟踪"]
     d["Detached（脱管态）<br/>数据库里有行，但没有 session 跟踪它了"]
     t -->|"session.add()"| p
@@ -98,35 +90,33 @@ print(user.id)                     # None
 with Session(engine) as session:
     session.add(user)              # Pending：已登记，未入库
     session.commit()               # Persistent：已入库
-    print(user.id)                 # 1  ← commit 后自动拿到数据库分配的主键！
+    print(user.id)                 # 1  ← commit 后自动拿到数据库分配的主键
 
 # with 结束，session 关闭
 print(user.name)                   # Detached：仍可读到已加载的属性
 ```
 
-### 新手最常撞的坑：Detached 对象
+Detached 对象注意：
 
 ```python
 with Session(engine) as session:
     user = session.get(User, 1)
 
 # session 已关闭
-print(user.posts)   # ❌ 可能报错 DetachedInstanceError！
+print(user.posts)   # ❌ 可能报错 DetachedInstanceError
 ```
 
-为什么？`user.posts` 这类**关系属性是懒加载的**——访问时才去查数据库，而此时 Session 已经关了，没法查了。解决办法在 [4.4 关系加载策略与 N+1 问题](../04-表关系/04-关系加载策略.md) 详讲。现在先记住现象：**尽量在 Session 存活期间用完对象**。
+`user.posts` 这类关系属性是懒加载，访问时才查数据库，Session 关闭后无法加载（解决办法见 4.4）。因此应在 Session 存活期间用完对象。
 
-## 六、commit / rollback / flush 深入理解
+## commit / rollback / flush
 
-### commit：提交事务
+`commit()` 做三件事：① 把所有待办 SQL 发给数据库（即 flush）；② 提交事务，改动永久生效；③ 让所有对象过期，下次访问属性时自动重新查询，保证拿到最新值。
 
 ```python
 session.commit()
 ```
 
-做了三件事：① 把所有待办 SQL 发给数据库（即 flush）② 提交事务，改动永久生效 ③ 让所有对象过期（下次访问属性时自动重新查询，保证拿到最新值）。
-
-### rollback：出错时回滚
+出错时回滚：
 
 ```python
 with Session(engine) as session:
@@ -139,9 +129,9 @@ with Session(engine) as session:
         raise
 ```
 
-这就是**事务（Transaction）**：一组操作作为整体成败。详见 [5.2 事务处理](../05-进阶主题/02-事务处理.md)。
+这组操作作为整体成败，即**事务（Transaction）**（见 5.2）。
 
-### 更优雅的写法：session.begin()
+也可以让 Session 自己管理事务块：
 
 ```python
 with Session(engine) as session:
@@ -150,9 +140,7 @@ with Session(engine) as session:
         session.add(user2)
 ```
 
-### flush：发送但不提交
-
-`flush` 把 SQL 发到数据库执行（比如让新对象拿到自增 id），但事务还没提交，随时可回滚：
+`flush()` 把 SQL 发到数据库执行（比如让新对象拿到自增 id），但事务没提交，随时可回滚：
 
 ```python
 with Session(engine) as session:
@@ -160,12 +148,12 @@ with Session(engine) as session:
     session.add(user)
     session.flush()          # 执行 INSERT，但未提交
     print(user.id)           # 1 ← 已经拿到 id 了
-    session.rollback()       # 反悔！这条 INSERT 被撤销
+    session.rollback()       # 撤销这条 INSERT
 ```
 
 典型用途：先拿到主对象的 id，再用这个 id 创建关联对象，最后一起 commit。
 
-## 七、session.get()：按主键查询的捷径
+## session.get()：按主键查询
 
 ```python
 user = session.get(User, 1)       # 按主键查，查不到返回 None
@@ -173,11 +161,11 @@ if user is None:
     print("用户不存在")
 ```
 
-它还有一层缓存优化：如果这个对象**本次会话已经加载过**，`get` 直接返回内存中的对象，不再查库（这块缓存叫 **Identity Map**，同一个 Session 内，同一行数据永远只对应同一个 Python 对象）。
+同一 Session 内已加载过的对象，`get` 直接返回内存中的对象，不再查库。这层缓存叫 **Identity Map**：同一 Session 内，同一行数据永远只对应同一个 Python 对象。
 
-## 八、标准使用模式总结
+## 标准使用模式
 
-**脚本模式**（本教程前几章使用）：
+脚本模式（本教程前几章使用）：
 
 ```python
 with Session(engine) as session:
@@ -185,27 +173,25 @@ with Session(engine) as session:
     session.commit()
 ```
 
-**事务块模式**（推荐，异常自动回滚）：
+事务块模式（推荐，异常自动回滚）：
 
 ```python
 with Session(engine) as session, session.begin():
     ...   # 结束自动 commit，异常自动 rollback
 ```
 
-**Web 应用模式**（第 6 章 FastAPI 会用依赖注入实现）：
+Web 应用模式（第 6 章用依赖注入实现）：
 
-```
+```text
 请求到达 → 创建 session → 处理业务 → commit → 关闭 session → 返回响应
                                 └── 出异常 → rollback → 关闭 session
 ```
 
-## 📝 本节小结
+## 小结
 
-- Session = 购物车 + 记账本：`add`/属性修改只是登记，`commit` 才落库
-- Engine 全局一个；**Session 短命多个**，用完即关
-- 查出来的对象改属性会被自动追踪，commit 时自动 UPDATE
-- 四种状态：Transient → Pending → Persistent → Detached
-- `commit` 提交事务；`rollback` 回滚；`flush` 发送 SQL 但不提交
-- `session.get(User, id)` 是按主键查询的最快方式
-
-下一节，认识更多字段类型 → [2.4 常用字段类型与列参数](04-字段类型与列参数.md)
+- `add` 与属性修改只是登记，`commit` 才写入数据库。
+- Engine 全局一个；Session 短命多个，用完即关。
+- 查出来的对象改属性会被自动追踪，commit 时自动 UPDATE。
+- 四种状态：Transient → Pending → Persistent → Detached。
+- `commit` 提交事务，`rollback` 回滚，`flush` 发送 SQL 但不提交。
+- `session.get(User, id)` 是按主键查询的最快方式。
