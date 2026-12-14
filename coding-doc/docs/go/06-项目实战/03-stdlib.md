@@ -1,247 +1,288 @@
 # 6.3 常用标准库速览
 
+> 一句话：快速掌握日常开发最常用的 10 个 Go 标准库和它们的核心函数。
 
-Go 标准库开箱即用：许多其他语言需要安装第三方库的功能，Go 标准库直接提供。本章按「函数表 + 短例子」组织，当速查手册用。
+标准库开箱即用，无需 `go get`。记不住完整参数时去官方文档 [pkg.go.dev/std](https://pkg.go.dev/std) 查即可。
 
-> `fmt` 在前五章已大量使用，`Println`/`Printf` 不再单独讲解。
+## 知识点 1：`fmt` 格式化输出与构造字符串
 
-## 一、strings：字符串操作
+最常用：`Println`（换行打印）、`Printf`（按格式打印）、`Sprintf`（返回格式化字符串）、`Errorf`（返回格式化错误）。
 
-| 函数 | 用途 | 示例结果（s := "Hello, Go World"） |
-|------|------|------|
-| `strings.Contains(s, "Go")` | 是否包含 | `true` |
-| `strings.HasPrefix(s, "Hello")` | 是否有前缀 | `true` |
-| `strings.HasSuffix(s, "World")` | 是否有后缀 | `true` |
-| `strings.Index(s, "Go")` | 首次出现的**字节下标**（自 0 计；ASCII 字符与字符位置一致，汉字等占多字节时按字节数算），没有返回 -1 | `7` |
-| `strings.ToUpper(s)` | 转大写 | `"HELLO, GO WORLD"` |
-| `strings.ToLower(s)` | 转小写 | `"hello, go world"` |
-| `strings.Replace(s, "o", "0", 1)` | 替换 n 次（n 为 -1 表示全部） | `"Hell0, Go World"` |
-| `strings.ReplaceAll(s, "o", "0")` | 全部替换 | `"Hell0, G0 W0rld"` |
-| `strings.TrimSpace("  abc  ")` | 去首尾空白 | `"abc"` |
-| `strings.Split("a,b,c", ",")` | 按分隔符拆分 | `["a" "b" "c"]` |
-| `strings.Join([]string{"a","b"}, "-")` | 按分隔符拼接 | `"a-b"` |
-| `strings.Fields("a b  c")` | 按空白拆分 | `["a" "b" "c"]` |
-| `strings.Repeat("ab", 3)` | 重复 n 次 | `"ababab"` |
+```go
+package main
 
+import "fmt"
+
+func main() {
+	name, score := "小明", 95
+	fmt.Println("成绩：", name, score)
+	fmt.Printf("%s考了 %d 分\n", name, score)
+
+	msg := fmt.Sprintf("user=%s,score=%d", name, score)
+	fmt.Println(msg)
+
+	err := fmt.Errorf("分数无效：%d", -1)
+	fmt.Println(err)
+}
+```
+
+运行结果：
+
+```text
+成绩： 小明 95
+小明考了 95 分
+user=小明,score=95
+分数无效：-1
+```
+
+## 知识点 2：`strings` 字符串处理
+
+最常用：`Contains`、`HasPrefix`、`Split`、`Join`、`ReplaceAll`、`TrimSpace`。
 
 ```go
 package main
 
 import (
-    "fmt"
-    "strings"
+	"fmt"
+	"strings"
 )
 
 func main() {
-    s := "Hello, Go World"
-    fmt.Println(strings.Contains(s, "Go"))     // true
-    fmt.Println(strings.ToUpper(s))            // HELLO, GO WORLD
-    fmt.Println(strings.Fields("a b  c"))      // [a b c]
+	s := "  Hello, Go Go  "
+	trimmed := strings.TrimSpace(s)
+	fmt.Println(trimmed)
+	fmt.Println(strings.Contains(trimmed, "Go"))
+	fmt.Println(strings.HasPrefix(trimmed, "Hello"))
+	fmt.Println(strings.ReplaceAll(trimmed, "Go", "World"))
 
-    // 高效拼接大量字符串：strings.Builder
-    var b strings.Builder
-    for i := 0; i < 5; i++ {
-        b.WriteString("x")
-    }
-    fmt.Println(b.String())                    // xxxxx
+	parts := strings.Split("a,b,c", ",")
+	fmt.Println(parts)
+	fmt.Println(strings.Join(parts, "-"))
 }
 ```
 
-- `+` 拼接每次都产生新字符串，循环里大量拼接用 `strings.Builder`
-- `Split` 按指定分隔符拆；`Fields` 按任意空白拆，自动忽略连续空格
+运行结果：
 
-## 二、strconv：字符串 ↔ 数字
-
-| 函数 | 用途 | 示例结果 |
-|------|------|------|
-| `strconv.Atoi("42")` | 字符串 → int | `42, nil` |
-| `strconv.Itoa(42)` | int → 字符串 | `"42"` |
-| `strconv.ParseFloat("3.14", 64)` | 字符串 → float64 | `3.14, nil` |
-| `strconv.ParseBool("true")` | 字符串 → bool | `true, nil` |
-
-
-```go
-n, err := strconv.Atoi("42")             // 字符串 → int
-s := strconv.Itoa(42)                    // int → 字符串
-f, err := strconv.ParseFloat("3.14", 64) // 字符串 → float64
-b, err := strconv.ParseBool("true")      // 字符串 → bool
+```text
+Hello, Go Go
+true
+true
+Hello, World World
+[a b c]
+a-b-c
 ```
 
-> 注意：Atoi / ParseXxx 都返回 `(值, error)`：解析失败（如 `Atoi("abc")`）会返回错误，不要忽略 err。
+## 知识点 3：`strconv` 字符串与基本类型互转
 
-## 三、time：时间处理
-
-| 函数/方法 | 用途 |
-|------|------|
-| `time.Now()` | 当前时间 |
-| `now.Year()` / `now.Month()` / `now.Day()` | 取年、月、日 |
-| `now.Format("2006-01-02 15:04:05")` | 格式化为字符串 |
-| `time.Parse(layout, value)` | 解析字符串为时间 |
-| `t.Add(24 * time.Hour)` | 时间运算 |
-| `t2.Sub(t1)` | 求时间差，返回 `time.Duration` |
-| `time.Sleep(d)` | 休眠一段时间 |
-| `time.Since(start)` | 从 start 到现在，常用于计时 |
-
+最常用：`Atoi`、`Itoa`、`ParseFloat`、`FormatBool`。解析类函数都会返回 `error`，不要忽略。
 
 ```go
-now := time.Now()
-fmt.Println(now.Year(), now.Month(), now.Day())
+package main
 
-// 格式化：Go 不用 yyyy-MM-dd，而是用"参考时间"2006-01-02 15:04:05
-fmt.Println(now.Format("2006-01-02 15:04:05"))   // 打印当前时间，如 2026-07-26 14:30:00（随运行时刻变化）
-fmt.Println(now.Format("2006年01月02日"))
+import (
+	"fmt"
+	"strconv"
+)
 
-// 解析
-t, err := time.Parse("2006-01-02", "2024-06-01")
+func main() {
+	n, err := strconv.Atoi("42")
+	fmt.Println(n, err)
+	fmt.Println(strconv.Itoa(42))
 
-// 时间运算
-tomorrow := now.Add(24 * time.Hour)
-diff := tomorrow.Sub(now)               // 得到 time.Duration
-fmt.Println(diff.Hours())               // 24
+	f, err := strconv.ParseFloat("3.14", 64)
+	fmt.Println(f, err)
+	fmt.Println(strconv.FormatBool(true))
 
-// 休眠与计时
-time.Sleep(100 * time.Millisecond)
-start := time.Now()
-// ...干活...
-fmt.Println("耗时：", time.Since(start))
-```
-
-> **格式化模板由参考时间中的片段拼成**（`2006`=年、`01`=月、`02`=日、`15`=时、`04`=分、`05`=秒；美式顺序 1,2,3,4,5,6，方便记忆）。不一定要用全套，`2006-01`、`15:04` 这样的**子集写法同样合法**；但自创的 `yyyy` 之类片段不被识别，会被原样输出。
-
-## 四、os：文件与系统交互
-
-| 函数/变量 | 用途 |
-|------|------|
-| `os.ReadFile("config.txt")` | 读整个文件，返回 `[]byte`（小文件最方便的方式） |
-| `os.WriteFile("out.txt", data, 0644)` | 写整个文件（0644 是文件权限，照抄即可） |
-| `os.Args` | 命令行参数切片，`os.Args[0]` 是程序名 |
-| `os.Getenv("PATH")` | 读环境变量 |
-| `os.Exit(1)` | 退出程序（defer 不会执行） |
-| `os.Mkdir("dir", 0755)` | 创建目录 |
-| `os.Remove("file.txt")` | 删除文件 |
-| `os.Stat("file.txt")` | 获取文件信息（常用来判断文件是否存在） |
-
-
-```go
-data, err := os.ReadFile("config.txt")     // 读整个文件
-fmt.Println(string(data))
-
-err = os.WriteFile("out.txt", []byte("内容"), 0644)   // 写整个文件
-
-// 判断文件是否存在的写法（os.IsNotExist 是 Go 1.13 前的老写法，对再包一层 %w 的错误识别不了；现代代码推荐 errors.Is(err, fs.ErrNotExist)，需导入 errors 与 io/fs）
-if _, err := os.Stat("config.txt"); os.IsNotExist(err) {
-    fmt.Println("文件不存在")
+	// 解析失败会返回 error
+	_, err = strconv.Atoi("abc")
+	fmt.Println(err)
 }
 ```
 
-> `os.Exit` 之后 defer 不会执行，不要把它放在有清理逻辑的函数里。
+运行结果：
 
-## 五、encoding/json：JSON 序列化
+```text
+42 <nil>
+42
+3.14 <nil>
+true
+strconv.Atoi: parsing "abc": invalid syntax
+```
 
-| 函数/标签 | 用途 |
-|------|------|
-| `json.Marshal(u)` | 结构体 → JSON（返回 `[]byte`） |
-| `json.MarshalIndent(u, "", "  ")` | 带缩进的漂亮格式 |
-| `json.Unmarshal(data, &u)` | JSON → 结构体（**必须传指针**） |
-| tag `` `json:"name"` `` | 指定 JSON 字段名 |
-| tag `` `json:"email,omitempty"` `` | 零值时省略该字段 |
+## 知识点 4：`time` 时间与时长
 
+Go 不用 `yyyy-MM-dd`，而是用参考时间 `2006-01-02 15:04:05`（美式记法 1 月 2 日 3 点 4 分 5 秒 2006 年）作为格式模板。常用：`time.Date` / `time.Now`、`Format`、`Parse`、`Add` / `Sub`（返回 `time.Duration`）、`Since`。
 
 ```go
+package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func main() {
+	// 固定时间，方便演示格式化
+	t := time.Date(2026, 6, 1, 9, 30, 0, 0, time.UTC)
+	fmt.Println(t.Format("2006-01-02 15:04:05"))
+
+	// 按同样模板解析字符串
+	parsed, err := time.Parse("2006-01-02", "2026-06-05")
+	fmt.Println(parsed.Format("2006年01月02日"), err)
+
+	// Duration 计算
+	later := t.Add(2*time.Hour + 30*time.Minute)
+	fmt.Println(later.Sub(t))
+
+	// 计时：Since 返回从 start 到现在的 Duration
+	start := time.Now()
+	time.Sleep(20 * time.Millisecond)
+	fmt.Println("已耗时 > 0:", time.Since(start) > 0)
+}
+```
+
+运行结果：
+
+```text
+2026-06-01 09:30:00
+2026年06月05日 <nil>
+2h30m0s
+已耗时 > 0: true
+```
+
+## 知识点 5：`os` 与 `path/filepath` 文件、环境变量与参数
+
+最常用：`os.WriteFile`、`os.ReadFile`、`os.MkdirTemp`（或 `os.CreateTemp`）、`os.Getenv`、`os.Args`、`filepath.Join`（自动适配各系统路径分隔符）。
+
+```go
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+func main() {
+	// 临时目录，用完自动删，不污染当前目录
+	dir, err := os.MkdirTemp("", "demo-*")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(dir)
+
+	path := filepath.Join(dir, "hello.txt")
+	if err := os.WriteFile(path, []byte("你好 Go"), 0644); err != nil {
+		panic(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		panic(err)
+	}
+
+	fmt.Println("文件内容:", string(data))
+	fmt.Println("环境变量:", os.Getenv("APP_ENV"))
+	fmt.Println("命令行参数:", os.Args[1:]) // os.Args[0] 是程序本身路径
+}
+```
+
+带环境变量和参数运行（PowerShell 用 `$env:APP_ENV="dev"; go run . hello world`；macOS / Linux 用 `APP_ENV=dev go run . hello world`）：
+
+```text
+文件内容: 你好 Go
+环境变量: dev
+命令行参数: [hello world]
+```
+
+:::note
+`os.Exit(1)` 会立刻退出进程，`defer` 不会执行；有清理逻辑时优先用 `return` 把错误交回 `main`。
+:::
+
+## 知识点 6：`bufio` 按行读取
+
+`bufio.NewScanner` 默认按行切分，适合读文本流（文件、`os.Stdin` 或 `strings.NewReader`）。循环结束后记得检查 `scanner.Err()`。
+
+```go
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"strings"
+)
+
+func main() {
+	input := "第一行\n第二行\n第三行"
+	scanner := bufio.NewScanner(strings.NewReader(input))
+
+	lineNo := 1
+	for scanner.Scan() {
+		fmt.Printf("%d: %s\n", lineNo, scanner.Text())
+		lineNo++
+	}
+	if err := scanner.Err(); err != nil {
+		fmt.Println("读取出错:", err)
+	}
+}
+```
+
+运行结果：
+
+```text
+1: 第一行
+2: 第二行
+3: 第三行
+```
+
+## 知识点 7：`encoding/json` 序列化与反序列化
+
+最常用：`Marshal`（转紧凑 JSON）、`MarshalIndent`（带缩进）、`Unmarshal`（JSON 转回结构体，**必须传指针**）。字段标签（struct tag）如 `` `json:"email,omitempty"` `` 可指定键名并在零值时省略该字段。
+
+```go
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
 type User struct {
-    Name  string `json:"name"`             // 反引号里的是"标签"：指定 JSON 字段名
-    Age   int    `json:"age"`
-    Email string `json:"email,omitempty"`  // omitempty：零值时省略该字段
+	Name  string `json:"name"`
+	Age   int    `json:"age"`
+	Email string `json:"email,omitempty"` // 零值时省略
 }
-
-// 结构体 → JSON（Marshal）
-u := User{Name: "张三", Age: 18}
-data, err := json.Marshal(u)
-fmt.Println(string(data))     // {"name":"张三","age":18}
-
-// 带缩进的漂亮格式
-pretty, _ := json.MarshalIndent(u, "", "  ")
-
-// JSON → 结构体（Unmarshal，注意传指针！）
-jsonStr := `{"name":"李四","age":25}`
-var u2 User
-err = json.Unmarshal([]byte(jsonStr), &u2)
-fmt.Println(u2.Name)          // 李四
-```
-
-- **字段必须大写开头**才能被序列化（小写字段 json 包看不见，静默忽略）
-- **Unmarshal 必须传指针** `&u2`：传值调用会直接返回 error（`json: Unmarshal(non-pointer main.User)`）、结构体保持零值；若你连这个 error 都没看，容易误判为成功但无数据
-
-## 六、math/rand：随机数
-
-| 函数 | 用途 |
-|------|------|
-| `rand.Intn(100)` | [0, 100) 的随机整数 |
-| `rand.Float64()` | [0.0, 1.0) 的随机小数 |
-| `rand.Shuffle(len(nums), swap)` | 随机打乱切片 |
-
-
-```go
-rand.Intn(100)        // [0, 100) 的随机整数
-rand.Float64()        // [0.0, 1.0) 的随机小数
-
-// 随机打乱切片
-nums := []int{1, 2, 3, 4, 5}
-rand.Shuffle(len(nums), func(i, j int) {
-    nums[i], nums[j] = nums[j], nums[i]
-})
-```
-
-- Go 1.20+ 不需要手动设置随机种子（老教程里的 `rand.Seed(...)` 已废弃）
-
-## 七、bufio + os.Stdin：读取用户输入
-
-写交互式命令行程序需要读取用户输入，标准做法分三步：
-
-| 步骤 | 代码 | 说明 |
-|------|------|------|
-| 1. 创建读取器 | `reader := bufio.NewReader(os.Stdin)` | 包装标准输入 |
-| 2. 读一行 | `name, _ := reader.ReadString('\n')` | 读到回车为止 |
-| 3. 清理 | `name = strings.TrimSpace(name)` | 去掉末尾换行符 |
-
-
-```go
-reader := bufio.NewReader(os.Stdin)
-
-fmt.Print("请输入你的名字：")
-name, _ := reader.ReadString('\n')      // 读到回车为止
-name = strings.TrimSpace(name)          // 去掉末尾换行符
-
-fmt.Println("你好，", name)
-```
-
-> 简单场景也可以用 `fmt.Scanln(&name)`，但它遇到空格就断，`bufio.Reader` 更可靠。
-
-## 八、net/http：几行代码起一个 Web 服务（预告）
-
-```go
-package main
-
-import (
-    "fmt"
-    "net/http"
-)
 
 func main() {
-    http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-        fmt.Fprintln(w, "Hello, Web!")
-    })
-    fmt.Println("服务启动：http://localhost:8080")
-    http.ListenAndServe(":8080", nil)
+	u := User{Name: "张三", Age: 18}
+	data, err := json.Marshal(u)
+	fmt.Println(string(data), err)
+
+	pretty, _ := json.MarshalIndent(u, "", "  ")
+	fmt.Println(string(pretty))
+
+	raw := `{"name":"李四","age":25}`
+	var u2 User
+	if err := json.Unmarshal([]byte(raw), &u2); err != nil {
+		panic(err)
+	}
+	fmt.Printf("%+v\n", u2)
 }
 ```
 
+运行结果：
 
-运行后浏览器访问 `http://localhost:8080` 即可。
+```text
+{"name":"张三","age":18} <nil>
+{
+  "name": "张三",
+  "age": 18
+}
+{Name:李四 Age:25 Email:}
+```
 
-## 九、net/http 客户端：把数据拿回来
+## 知识点 8：`net/http` 写处理函数与发请求
 
-本节是客户端：主动请求服务器并读取响应。最短写法是 `http.Get`，请求第八节的服务器（先启动该程序）：
+下面用标准库 `net/http/httptest` 的 `NewServer` 在本地起临时服务，再用 `http.Get` 请求它——不依赖外网，输出完全确定：
 
 ```go
 package main
@@ -250,71 +291,226 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 )
 
 func main() {
-	resp, err := http.Get("http://localhost:8080/")
+	// 用 httptest 在本地起一个临时服务，不依赖外网
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "Hello, %s!", r.URL.Path)
+	}))
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/go")
 	if err != nil {
 		fmt.Println("请求失败:", err)
 		return
 	}
-	defer resp.Body.Close()          // 拿到响应第一件事：安排关闭，别漏
+	defer resp.Body.Close() // 别忘关闭响应体
 
-	fmt.Println("状态码:", resp.StatusCode)   // 200
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		fmt.Println("读取失败:", err)
 		return
 	}
-	fmt.Print(string(body))          // Hello, Web!
+	fmt.Println("状态码:", resp.StatusCode)
+	fmt.Println("响应体:", string(body))
 }
 ```
 
-注意三点：
+运行结果：
 
-1. **先判 `err`，再判状态码**：网络不通时 `err` 才非空；服务器回 404/500 时 `err` 依然是 `nil`，只判 `err` 会把报错当成功。
-2. **拿到 `resp` 立刻 `defer resp.Body.Close()`**：Body 是网络连接，漏关会慢慢耗尽连接资源。
-3. **响应体本身也要读**：`io.ReadAll(resp.Body)` 把 []byte 读出来，转 `string(...)` 就是文本，原样就是 JSON 的话再用本节第五节的 `json.Unmarshal` 解析。
-
-发带请求体的数据用 `http.Post`（发字符串/JSON），或者要自定义请求头、超时时用 `http.Client`：
-
-下面两段沿用上一块的导入（若它不在你的文件里，再补上 `strings` 和 `time` 两个包），且不能对着同一个 `resp` 连写两次 `:=`：
-
-```go
-// POST 一段 JSON 文本（同一台服务器，返回的仍是 Hello, Web!）
-resp, err := http.Post("http://localhost:8080/", "application/json",
-	strings.NewReader(`{"title":"学 Go"}`))
-
-// 怕对方迟迟不回包，用 Client 给请求整个设个超时上限
-client := &http.Client{Timeout: 2 * time.Second}
-resp, err = client.Get("http://localhost:8080/")   // 复用上面的 resp/err，所以是 = 不是 :=
+```text
+状态码: 200
+响应体: Hello, /go!
 ```
 
-> 第二个参数 `application/json` 是请求头 `Content-Type`，告诉对方"我发的是 JSON"。对方服务器不看这个头也照样能处理（比如第八节那个只回固定文本的 handler），但真实接口经常靠它决定如何解析请求体，需如实填写。
+:::tip
+真实服务用 `http.ListenAndServe(":8080", nil)` 监听端口；生产客户端建议用 `&http.Client{Timeout: 2 * time.Second}` 设置超时，并在判断 `err` 后继续检查 `resp.StatusCode`（服务端返回 404/500 时 `err` 仍是 `nil`）。
+:::
 
-## 怎么查标准库文档？
+## 知识点 9：`slices` 与 `maps`（Go 1.21+ / 1.23+）
 
-- 官方文档：<https://pkg.go.dev/std>（许多常用函数附有可运行示例，并非每个函数都有）
-- VS Code 里把鼠标悬停在函数上就能看文档
-- 记不住 API 完全正常，**知道去哪查**才是本事
+- `slices.Sort`、`slices.Contains`、`slices.BinarySearch`、`maps.Clone`：Go 1.21+。
+- `maps.Keys`（返回迭代器）与 `slices.Sorted`：Go 1.23+。
 
----
+```go
+package main
 
-## 新手常见坑
+import (
+	"fmt"
+	"maps"
+	"slices"
+)
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| JSON 序列化结果里字段**静默消失**，不报任何错 | 字段名小写开头，json 包无法访问未导出字段 | 字段名首字母必须大写 |
-| Unmarshal 后结构体还是零值（有时还误以为成功） | 第二个参数没传指针：Unmarshal 其实返回了 `non-pointer` 错误，只是被你忽略了 | 参数写 `&u2`，并检查返回的 err |
-| `Format` 原样输出 `yyyy-MM-dd` 这串字符 | Go 的模板按参考时间片段解析，不认识 `yyyy` | 模板用参考时间片段拼，如 `2006-01-02`（可以用子集，不必写全） |
-| 接口明确报错了程序却当成功处理 | 只判了 `err`，没判 `resp.StatusCode`（404/500 时 `err` 仍是 nil） | `err` 判断后紧接着看状态码 |
-| 连接越用越少、时不时超时 | `http.Get` 后忘了 `resp.Body.Close()`，连接没归还 | 拿到 `resp` 立刻 `defer resp.Body.Close()` |
+func main() {
+	nums := []int{5, 1, 4, 2}
+	slices.Sort(nums) // Go 1.21+
+	fmt.Println("排序后:", nums)
+	fmt.Println("包含 4:", slices.Contains(nums, 4))
+	idx, found := slices.BinarySearch(nums, 4)
+	fmt.Println("二分查找 4:", idx, found)
 
----
+	scores := map[string]int{"小明": 90, "小红": 95}
+	cp := maps.Clone(scores) // Go 1.21+：拷贝一份，改副本不影响原 map
+	cp["小刚"] = 80
+	// maps.Keys 返回迭代器（Go 1.23+），用 slices.Sorted 收集并排序
+	fmt.Println("原 map 键:", slices.Sorted(maps.Keys(scores)))
+	fmt.Println("副本键:", slices.Sorted(maps.Keys(cp)))
+}
+```
 
-## 本节小结
+运行结果：
 
-- 日常 Top5：`strings` 拆拼替换、`strconv` 数字字符串互转、`time` 时间、`os` 文件、`encoding/json` 序列化——记不住 API 正常，知道有它、会查文档就是本事
-- JSON 三步走：结构体打 tag → `Marshal` 出去 → `Unmarshal`（传指针）回来
-- 时间格式化用参考时间 `2006-01-02 15:04:05`，不是 yyyy-MM-dd
-- HTTP 客户端：`http.Get` 拿响应 → 先判 `StatusCode` → `defer Body.Close()` 后 `io.ReadAll` 读内容；怕卡住就给 `http.Client` 设 `Timeout`
+```text
+排序后: [1 2 4 5]
+包含 4: true
+二分查找 4: 2 true
+原 map 键: [小明 小红]
+副本键: [小刚 小明 小红]
+```
+
+## 知识点 10：`log/slog` 结构化日志（Go 1.21+）
+
+带级别和键值对的日志库，默认支持文本（`NewTextHandler`）和 JSON（`NewJSONHandler`）两种输出。
+
+```go
+package main
+
+import (
+	"log/slog"
+	"os"
+)
+
+func main() {
+	// Go 1.21+ 结构化日志，也可以换成 slog.NewJSONHandler
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	logger.Info("用户登录", "user", "小明", "age", 18)
+	logger.Warn("重试请求", "attempt", 2)
+}
+```
+
+运行结果（`time` 字段随运行时刻变化）：
+
+```text
+time=2026-12-14T14:08:02.964+08:00 level=INFO msg=用户登录 user=小明 age=18
+time=2026-12-14T14:08:03.023+08:00 level=WARN msg=重试请求 attempt=2
+```
+
+## 常见错误
+
+**1. `time.Format` 写成 `yyyy-MM-dd`**
+
+❌ `t.Format("yyyy-MM-dd")` 会把不认识的字母原样输出：
+
+```text
+yyyy-MM-dd
+```
+
+✅ 用参考时间片段：`t.Format("2006-01-02")`。
+
+**2. `json.Unmarshal` 漏传指针 `&`**
+
+❌ 下面漏写了 `&`：
+
+```go
+err := json.Unmarshal([]byte(`{"name":"李四","age":25}`), u)
+```
+
+```text
+json: Unmarshal(non-pointer main.User)
+{Name: Age:0}
+```
+
+✅ 传指针 `&u`，并检查返回的 `err`。
+
+**3. JSON 结构体字段首字母小写**
+
+❌ 下面字段是未导出的，序列化时会静默忽略，不报错：
+
+```go
+type User struct {
+	name string `json:"name"`
+}
+```
+
+```text
+{}
+```
+
+✅ 字段名首字母大写：`Name string`。
+
+## 小结
+
+- 字符串与类型转换：`fmt` 格式化，`strings` 拆拼替换，`strconv` 数字字符串互转。
+- 时间与文件：`time` 用 `2006-01-02 15:04:05` 模板；`os` + `filepath.Join` 读写文件；`bufio.NewScanner` 按行读取。
+- 数据与网络：`encoding/json` 记得字段大写和传指针 `&`；`net/http` 记得 `defer resp.Body.Close()` 并检查 `resp.StatusCode`。
+- 现代工具：`slices` / `maps`（Go 1.21+ / 1.23+）简化切片与映射操作，`log/slog`（Go 1.21+）输出结构化日志。
+- 记不住参数时查 [pkg.go.dev/std](https://pkg.go.dev/std)。
+
+## 练习
+
+1. 定义结构体 `Book`（含 `Title`、`Pages` 和 JSON tag），序列化为 JSON 后再反序列化回来，打印两者是否相等。
+2. 用 `bufio.NewScanner` 按行读取 `"小明,90\n小红,95\n小刚,80"`，配合 `strings.Split` 和 `strconv.Atoi` 算出总分。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+// 练习 1
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+type Book struct {
+	Title string `json:"title"`
+	Pages int    `json:"pages"`
+}
+
+func main() {
+	b1 := Book{Title: "Go 入门", Pages: 200}
+	data, err := json.Marshal(b1)
+	if err != nil {
+		panic(err)
+	}
+	var b2 Book
+	if err := json.Unmarshal(data, &b2); err != nil {
+		panic(err)
+	}
+	fmt.Println(string(data), b1 == b2) // {"title":"Go 入门","pages":200} true
+}
+```
+
+```go
+// 练习 2
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+func main() {
+	scanner := bufio.NewScanner(strings.NewReader("小明,90\n小红,95\n小刚,80"))
+	total := 0
+	for scanner.Scan() {
+		parts := strings.Split(scanner.Text(), ",")
+		n, err := strconv.Atoi(parts[1])
+		if err != nil {
+			panic(err)
+		}
+		total += n
+	}
+	if err := scanner.Err(); err != nil {
+		panic(err)
+	}
+	fmt.Println("总分:", total) // 总分: 265
+}
+```
+
+</details>

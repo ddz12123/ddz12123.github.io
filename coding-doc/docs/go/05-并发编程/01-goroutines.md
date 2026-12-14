@@ -1,225 +1,319 @@
 # 5.1 goroutine：轻量级并发
 
-goroutine 是由 Go 运行时管理的轻量级并发单元，在函数调用前加 `go` 关键字即可启动；`main` 函数本身运行在主 goroutine 中。
+> 一句话：学会用 `go` 关键字同时跑多个任务，并用 `sync.WaitGroup` 等它们全部做完。
 
-| 特点 | 说明 |
-|------|------|
-| 创建成本低 | 初始栈约 2KB（系统线程要 1~8MB） |
-| 数量上限高 | 一台普通电脑可同时运行几十万个 goroutine |
-| 切换开销小 | 由 Go 运行时在**用户态**调度，不陷入内核 |
-| 语法极简 | 函数调用前加一个 `go` 关键字 |
+## 知识点 1：go 关键字与 main 退出
 
-## 启动 goroutine
+函数调用前加 `go`，就在一个新的 goroutine（Go 的轻量级线程）里运行它，当前代码**不等它**，继续往下走。
 
-| 写法 | 含义 |
-|------|------|
-| `go 函数名(实参)` | 启动一个 goroutine 执行该函数，主流程立即继续 |
-| `go func() { … }()` | 启动一个 goroutine 执行匿名函数 |
+- `main` 函数本身就运行在主 goroutine 里
+- `main` 一返回，整个程序立刻结束，其他 goroutine 无论做没做完都会被杀掉
 
-`go` 语句**立刻返回**，不等 goroutine 执行完；多个 goroutine 的执行顺序由调度器决定，**不能依赖输出顺序**。
+```go
+package main
+
+import "fmt"
+
+func main() {
+	go fmt.Println("来自 goroutine")
+	fmt.Println("main 结束")
+}
+```
+
+运行结果（goroutine 那一行大概率不出现；多跑几次偶尔会出现）：
+
+```text
+main 结束
+```
+
+所以启动 goroutine 后，必须有办法等它做完。别用 `time.Sleep` 硬等（睡短了没做完，睡长了浪费），用下面的 WaitGroup。
+
+## 知识点 2：用 WaitGroup 等待
+
+`sync.WaitGroup` 是个计数器，三个方法：
+
+- `wg.Add(1)`：登记一个任务，**必须在 `go` 之前**调用
+- `wg.Done()`：任务做完，计数减 1，一般写 `defer wg.Done()`
+- `wg.Wait()`：阻塞，直到计数归零
 
 ```go
 package main
 
 import (
-    "fmt"
-    "time"
+	"fmt"
+	"sync"
 )
 
-func say(s string) {
-    for i := 0; i < 3; i++ {
-        fmt.Println(s, i)
-        time.Sleep(100 * time.Millisecond)   // 睡 100 毫秒，模拟耗时
-    }
+func square(i int, out []int, wg *sync.WaitGroup) {
+	defer wg.Done() // 函数结束时计数减 1
+	out[i] = i * i  // 每个 goroutine 只写自己的位置，互不干扰
 }
 
 func main() {
-    go say("goroutine")     // 子 goroutine 并发执行
-    say("main")             // 主 goroutine 执行
+	var wg sync.WaitGroup
+	squares := make([]int, 5)
+
+	for i := 0; i < 5; i++ {
+		wg.Add(1) // 启动前先登记：计数加 1
+		go square(i, squares, &wg)
+	}
+
+	wg.Wait() // 阻塞，直到计数归零
+	fmt.Println(squares)
 }
 ```
 
-输出（顺序每次运行可能不同，但两个 goroutine 交替推进）：
+运行结果（每次都一样）：
 
 ```text
-main 0
-goroutine 0
-goroutine 1
-main 1
-main 2
-goroutine 2
+[0 1 4 9 16]
 ```
 
-## main 退出会终止所有 goroutine
+`wg` 要传**指针** `&wg`，原因见「常见错误」。
 
-`main` 返回时程序整体结束，其余 goroutine 无论是否执行完都被直接终止。把上例的 `say("main")` 删掉，只留一句：
+:::tip
+Go 1.25+ 可以用 `wg.Go(func() { ... })` 代替 `Add(1)` + `go` + `defer Done()` 三件套，效果相同。
+:::
 
-```go
-func main() {
-    go say("goroutine")
-}
-```
+## 知识点 3：执行顺序不确定
 
-运行结果**很可能什么都不输出**。所以启动 goroutine 后必须有等待手段：`time.Sleep` 硬等不可靠（睡短了任务没完成，睡长了浪费时间），标准做法是 `sync.WaitGroup`。
-
-## 用 sync.WaitGroup 等待一组 goroutine
-
-WaitGroup 是一个计数器：启动一个任务 `Add(1)`，任务结束 `Done()` 减 1，主流程 `Wait()` 等到计数归零。
-
-- `wg.Add(1)` 在 `go` 语句**之前**调用：先登记要等的任务
-- goroutine 内 `defer wg.Done()`：函数返回时减计数；panic 时 defer 也会执行，但 panic 本身仍会让整个程序崩溃（`os.Exit` 则连 defer 都不执行）
-- 传指针 `&wg`：WaitGroup 传值等于拷贝计数器，`Done` 减的是副本
-- 主流程 `wg.Wait()`：计数归零才放行
+多个 goroutine 谁先谁后由调度器决定，**不能依赖输出顺序**。
 
 ```go
 package main
 
 import (
-    "fmt"
-    "sync"
-    "time"
+	"fmt"
+	"sync"
 )
 
-func worker(id int, wg *sync.WaitGroup) {
-    defer wg.Done()                    // 干完活计数减 1
-    fmt.Printf("工人 %d 开始干活\n", id)
-    time.Sleep(time.Second)            // 模拟干活
-    fmt.Printf("工人 %d 干完了\n", id)
-}
-
 func main() {
-    var wg sync.WaitGroup
-
-    for i := 1; i <= 3; i++ {
-        wg.Add(1)                      // 每启动一个任务，计数加 1
-        go worker(i, &wg)              // 注意传指针
-    }
-
-    wg.Wait()                          // 阻塞，直到计数归零
-    fmt.Println("所有工人都干完了")
+	var wg sync.WaitGroup
+	for i := 1; i <= 3; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			fmt.Println("工人", i, "干完了")
+		}()
+	}
+	wg.Wait()
+	fmt.Println("全部完成")
 }
 ```
 
-输出（前六行顺序随机）：
+运行结果（前三行顺序每次可能不同，最后一行一定在最后）：
 
 ```text
-工人 3 开始干活
-工人 1 开始干活
-工人 2 开始干活
-工人 1 干完了
 工人 3 干完了
+工人 1 干完了
 工人 2 干完了
-所有工人都干完了
+全部完成
 ```
 
-## 并发耗时验证
+需要确定的顺序，就像知识点 2 那样：让每个 goroutine 把结果写到自己的位置，等 `Wait()` 之后再统一输出；或用下一节的 channel。
 
-串行执行 5 个耗时 1 秒的下载任务要 5 秒，并发执行只要约 1 秒：
+## 知识点 4：循环变量（Go 1.22+）
+
+上例的闭包直接用了循环变量 `i`。**Go 1.22 起，`for` 每一轮都有自己独立的 `i`**，所以这样写是安全的：
 
 ```go
 package main
 
 import (
-    "fmt"
-    "sync"
-    "time"
+	"fmt"
+	"slices"
+	"sync"
 )
 
-func download(name string, wg *sync.WaitGroup) {
-    defer wg.Done()
-    time.Sleep(time.Second)            // 模拟下载耗时
-    fmt.Println(name, "下载完成")
-}
-
 func main() {
-    start := time.Now()
-    var wg sync.WaitGroup
+	var wg sync.WaitGroup
+	ch := make(chan int, 3)
 
-    for i := 1; i <= 5; i++ {
-        wg.Add(1)
-        go download(fmt.Sprintf("文件%d", i), &wg)
-    }
-    wg.Wait()
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ch <- i // 闭包直接使用循环变量 i
+		}()
+	}
 
-    fmt.Println("总耗时：", time.Since(start))
+	wg.Wait()
+	close(ch)
+
+	var got []int
+	for v := range ch {
+		got = append(got, v)
+	}
+	slices.Sort(got) // 到达顺序不定，排序后再输出
+	fmt.Println(got)
 }
 ```
 
-输出：
+运行结果：
 
 ```text
-文件4 下载完成
-文件1 下载完成
-文件5 下载完成
-文件2 下载完成
-文件3 下载完成
-总耗时： 1.001s
+[0 1 2]
 ```
 
-文件顺序随机；总耗时取决于**最慢的任务**，而不是所有任务耗时之和。
+:::warning
+是否生效取决于 `go.mod` 里的 `go` 版本（`go 1.22` 及以上），不是你装的 Go 版本。老项目 `go.mod` 写着 `go 1.21` 或更低时，所有 goroutine 共用一个 `i`，见「常见错误」。
+:::
 
-## 循环变量陷阱
+## 知识点 5：goroutine 很轻，并发不等于并行
 
-在循环里启动 goroutine 时，闭包直接引用循环变量要小心：
+- **并发**：同一时间段内交替处理多个任务；**并行**：同一时刻真的有多个任务在多个 CPU 核上跑。Go 程序两者都支持。
+- goroutine 初始只占约 2KB，开十万个也不吃力。
+- `GOMAXPROCS`：同时执行 Go 代码的最大 CPU 核数，默认等于机器核数，一般不用改。
 
 ```go
 package main
 
 import (
-    "fmt"
-    "sync"
+	"fmt"
+	"runtime"
+	"sync"
 )
 
 func main() {
-    var wg sync.WaitGroup
-    for i := 0; i < 3; i++ {
-        wg.Add(1)
-        go func() {
-            defer wg.Done()
-            fmt.Println(i)
-        }()
-    }
-    wg.Wait()
+	var wg sync.WaitGroup
+	nums := make([]int, 100000)
+
+	for i := 0; i < 100000; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			nums[i] = i
+		}()
+	}
+	wg.Wait()
+
+	sum := 0
+	for _, v := range nums {
+		sum += v
+	}
+	fmt.Println("10 万个 goroutine 的结果之和：", sum)
+	fmt.Println("CPU 核数：", runtime.NumCPU())
+	fmt.Println("GOMAXPROCS：", runtime.GOMAXPROCS(0)) // 传 0 表示只查询
 }
 ```
 
-| 写法 | 适用版本 | 说明 |
-|------|------|------|
-| 闭包直接引用 `i` | go.mod 的 go ≥1.22 | 每次迭代都是新变量，输出 0、1、2（顺序随机） |
-| `go func(n int) { … }(i)` | 所有版本 | 把变量作为参数传入，老代码与面试题的通用写法 |
+运行结果（后两行取决于你的机器）：
 
-注意看的是 **go.mod 里的 go 版本**，不是安装的 Go 工具链版本：同一台机器装新版 Go，`go.mod` 写 `go 1.21` 的模块照样会输出 `3 3 3` 这类重复值。
+```text
+10 万个 goroutine 的结果之和： 4999950000
+CPU 核数： 16
+GOMAXPROCS： 16
+```
+
+## 常见错误
+
+**1. WaitGroup 传值而不是传指针**
+
+```go
+func worker(wg sync.WaitGroup) { // ❌ 拿到的是副本
+	defer wg.Done()
+	fmt.Println("干活")
+}
+```
+
+`Done()` 减的是副本，原计数永远不归零，`Wait()` 一直等：
+
+```text
+干活
+fatal error: all goroutines are asleep - deadlock!
+```
+
+`go vet` 能提前发现：`worker passes lock by value: sync.WaitGroup contains sync.noCopy`。
+
+✅ 改成 `func worker(wg *sync.WaitGroup)`，调用时 `go worker(&wg)`。
+
+**2. goroutine 里的 panic 会让整个程序崩溃**
+
+```go
+go func() {
+	defer wg.Done()
+	var m map[string]int
+	m["a"] = 1 // 向 nil map 写入
+}()
+```
+
+```text
+panic: assignment to entry in nil map
+
+goroutine 7 [running]:
+```
+
+`main` 里的 `recover` 接不住别的 goroutine 的 panic。✅ 需要兜底，就在该 goroutine 自己的函数里 `defer` + `recover()`（见 4.3）。
+
+**3. go.mod 版本低于 1.22 时闭包共享循环变量**
+
+`go.mod` 写 `go 1.21`，同样的循环会让所有 goroutine 看到循环结束后的 `i`（例子里加了 `time.Sleep` 只是为了让循环先跑完，稳定复现）：
 
 ```go
 for i := 0; i < 3; i++ {
-    go func(n int) {
-        fmt.Println(n)      // 任何版本都输出 0、1、2（顺序随机）
-    }(i)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		time.Sleep(10 * time.Millisecond)
+		fmt.Println(i)
+	}()
 }
 ```
 
-## 常用操作速查
+```text
+3
+3
+3
+```
 
-| 需求 | 写法 |
-|------|------|
-| 启动 goroutine | `go 函数名(实参)` |
-| 等待一组 goroutine 结束 | `Add(1)` + `defer Done()` + `Wait()` |
-| 统计耗时 | `start := time.Now()` … `time.Since(start)` |
-| 循环里启动（兼容旧版本） | `go func(n int) { … }(i)` |
+✅ 把 `go.mod` 升到 `go 1.22`+；或兼容老版本，把变量当参数传入：`go func(n int) { ... }(i)`。
 
-## 新手常见坑
+## 小结
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `fatal error: all goroutines are asleep - deadlock!` | 所有 goroutine 都在等待，程序卡死被强制终止。头号原因：WaitGroup 传值不传指针，`Done` 减的是副本的计数，`Wait` 永不归零 | 一律传 `&wg` |
-| 程序直接结束，goroutine 一个字都没输出 | main 跑完退出，其余 goroutine 全部被终止 | 用 WaitGroup 的 `Wait()` 等齐再退出，不要用 `time.Sleep` 硬等 |
-| `wg.Wait()` 提前放行，任务明明没跑完 | `Add` 写在了 goroutine 里面，`Wait` 先执行时计数还是 0，直接通过 | `wg.Add(1)` 必须在 `go` 语句**之前**调用 |
-| 每次运行输出顺序都不一样 | 正常现象，执行顺序由调度器决定 | 不要依赖 goroutine 的执行顺序，需要顺序就用 5.2 的 channel 编排 |
-| `go vet` 警告 `passes lock by value: sync.WaitGroup contains sync.noCopy` | WaitGroup 被整个拷贝了一份传进函数，副本上的计数加减无效 | 含锁/WaitGroup 的对象一律传指针；`go vet ./...` 能提前发现 |
+- `go f()` 启动 goroutine，立即返回；`main` 退出时其他 goroutine 全部被终止
+- 等待用 `WaitGroup`：`go` 之前 `Add(1)`，goroutine 内 `defer Done()`，主流程 `Wait()`，且必须传指针
+- goroutine 的执行顺序不确定；要确定结果，就把结果存起来等 `Wait()` 后再输出
+- Go 1.22+（看 `go.mod`）循环变量每轮独立，闭包可直接用
+- goroutine 极轻，开几万个没问题；`GOMAXPROCS` 默认等于核数
 
-## 本节小结
+## 练习
 
-- goroutine 轻量（2KB 起步、用户态调度），`go 函数()` 即可启动；main 退出会终止所有 goroutine，必须有等待手段
-- 等待用 WaitGroup：启动前 `Add(1)`、goroutine 内 `defer Done()`、主流程 `Wait()`；必须传指针 `&wg`
-- 并发总耗时取决于最慢的任务，而非各任务耗时之和
-- 循环里启动 goroutine：go.mod 的 go 版本 ≥1.22 时直接引用循环变量已安全；兼容旧代码时把变量当参数传入
+1. 启动 3 个 goroutine，分别计算 1~10、11~20、21~30 的和，写入 `sums[0..2]`，等待结束后打印三个数及总和。
+2. 把练习 1 里的 `wg.Add(1)` 移到 goroutine 内部（`go func() { wg.Add(1); ... }()`），多运行几次，观察会发生什么，并说明原因。
+
+<details>
+<summary>参考答案</summary>
+
+练习 1：
+
+```go
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func main() {
+	var wg sync.WaitGroup
+	sums := make([]int, 3)
+
+	for g := 0; g < 3; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for n := g*10 + 1; n <= g*10+10; n++ {
+				sums[g] += n
+			}
+		}()
+	}
+	wg.Wait()
+	fmt.Println(sums, sums[0]+sums[1]+sums[2])
+}
+```
+
+输出：`[55 155 255] 465`
+
+练习 2：`Wait()` 可能先于 `Add(1)` 执行，此时计数还是 0，`Wait()` 直接放行，`main` 提前退出，结果不完整（`sums` 里出现 0）。所以 `Add` 必须在 `go` 之前调用。
+
+</details>

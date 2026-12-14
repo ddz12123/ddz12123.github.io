@@ -1,143 +1,167 @@
 # 1.3 第一个 API 程序
 
-FastAPI 程序由应用实例与路径操作函数组成：用装饰器把函数注册为接口，函数返回值自动转为 JSON 响应。
+> 一句话：写出第一个 FastAPI 应用，看懂每行代码，学会启动服务、看自动文档并用 `TestClient` 验证。
 
-## 1. Hello World
+## 知识点 1：编写最小 API 程序
 
-在项目目录新建 `main.py`：
+新建 `main.py`：
 
 ```python
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
-# 创建应用实例，整个项目的核心对象
-app = FastAPI()
+app = FastAPI(title="我的第一个 API")
 
 
-# 定义一个接口：当有人用 GET 方法访问 "/" 时，执行下面的函数
 @app.get("/")
-def read_root():
-    return {"message": "Hello, FastAPI!"}
+def home():
+    return {"message": "欢迎使用 FastAPI"}
+
+
+@app.get("/greet/{name}")
+def greet(name: str):
+    return {"message": f"你好，{name}"}
+
+
+if __name__ == "__main__":
+    client = TestClient(app)
+    r1 = client.get("/")
+    print("GET / ->", r1.status_code, r1.json())
+    r2 = client.get("/greet/小明")
+    print("GET /greet/小明 ->", r2.status_code, r2.json())
+    r3 = client.get("/docs")
+    print("GET /docs ->", r3.status_code, r3.headers["content-type"])
+    r4 = client.get("/openapi.json")
+    print("GET /openapi.json ->", r4.status_code, sorted(r4.json()["paths"].keys()))
 ```
 
-逐行说明：
+运行 `python main.py`，运行结果：
 
-1. `from fastapi import FastAPI`：导入框架。
-2. `app = FastAPI()`：创建应用实例，即整个后端服务的核心对象。
-3. `@app.get("/")`：装饰器，把下面的函数注册为路径为 `/`、方法为 GET 的接口。被注册的函数叫路径操作函数。
-4. `return {"message": ...}`：返回字典，FastAPI 自动转为 JSON 响应。
-
-## 2. 启动服务
-
-在终端（虚拟环境已激活）执行：
-
-```bash
-fastapi dev main.py
+```text
+GET / -> 200 {'message': '欢迎使用 FastAPI'}
+GET /greet/小明 -> 200 {'message': '你好，小明'}
+GET /docs -> 200 text/html; charset=utf-8
+GET /openapi.json -> 200 ['/', '/greet/{name}']
 ```
 
-`fastapi dev` 是官方推荐的开发模式启动命令。等价的老写法：
+## 知识点 2：逐行解释
+
+- `app = FastAPI(title=...)`：创建应用实例，`title` 会显示在接口文档标题栏。
+- `@app.get("/")`：把 `GET /` 请求绑定到下面的函数（同理还有 `@app.post`、`@app.put`、`@app.patch`、`@app.delete`）。
+- `{name}` 与 `def greet(name: str)`：路径里的动态参数，会自动传给同名函数参数。
+- `return {...}`：直接返回 Python `dict` 或 `list`，FastAPI 自动序列化成 JSON 响应。
+- `/docs` 和 `/openapi.json`：自动生成，零额外配置。
+
+## 知识点 3：启动真实 HTTP 服务
+
+在 `main.py` 所在目录执行：
 
 ```bash
 uvicorn main:app --reload
 ```
 
-其中 `main` 是文件名（main.py），`app` 是文件中的变量名，`--reload` 表示改代码后自动重启。
+- `main:app`：`main` 是文件名 `main.py`，`app` 是里面的 `FastAPI()` 变量名。
+- `--reload`：改完代码保存后自动重启（只在开发时使用）。
 
-启动成功输出类似：
+服务启动后，在浏览器打开：
 
-```text
-INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
-INFO:     Application startup complete.
+| 地址 | 作用 |
+|------|------|
+| `http://127.0.0.1:8000/` | 访问根接口，看到 JSON |
+| `http://127.0.0.1:8000/greet/小明` | 访问带参数的接口 |
+| `http://127.0.0.1:8000/docs` | Swagger 交互式文档（推荐调试） |
+| `http://127.0.0.1:8000/redoc` | ReDoc 只读文档 |
+
+也可用命令行 `curl` 验证：
+
+```bash
+curl http://127.0.0.1:8000/
 ```
 
-## 3. 访问接口
+:::tip
+装了 `fastapi[standard]` 也可以用 `fastapi dev main.py` 启动，本质同样是带热重载的开发服务。
+:::
 
-浏览器访问 http://127.0.0.1:8000 ，得到：
+## 常见错误
 
-```json
-{"message": "Hello, FastAPI!"}
-```
+### 1. `uvicorn` 找不到 `app` 对象
 
-说明：
+报错：`Error loading ASGI app. Attribute "app" not found in module "main".`
 
-- `127.0.0.1`（即 `localhost`）表示本机，`8000` 是端口号。
-- 在浏览器地址栏访问即发送 GET 请求；POST 等方法需用 `/docs` 页面测试。
-- 在终端按 `Ctrl+C` 停止服务。
+原因：`main.py` 里变量名不叫 `app`，或者终端不在 `main.py` 所在目录。
 
-## 4. 自动交互文档
+✅ 解决：确认在 `main.py` 同目录执行，并把 `main:app` 改成 `文件名:变量名`。
 
-服务运行时访问 http://127.0.0.1:8000/docs 。这是 Swagger UI 交互文档：每个接口自动出现，可直接在页面测试——点开接口、点击 `Try it out`、点击 `Execute`，下方显示真实的请求与响应结果。
+### 2. 端口被占用
 
-只读文档在 http://127.0.0.1:8000/redoc 。
+报错：`ERROR: [Errno 10048] error while attempting to bind on address ('127.0.0.1', 8000)`
 
-## 5. 多个接口
+✅ 解决：换一个端口启动：`uvicorn main:app --reload --port 8001`。
+
+## 小结
+
+- 核心三步：建 `FastAPI()` → 用 `@app.get(...)` 装饰函数 → 返回 `dict`。
+- 开发启动用 `uvicorn main:app --reload`，换端口加 `--port 8001`。
+- `/docs` 自动提供在线调试界面，`TestClient` 适合脚本/测试里直接调用。
+
+## 练习
+
+1. 新增一个 `GET /health` 接口，返回 `{"status": "ok"}`，用 `TestClient` 验证状态码为 200。
+
+<details>
+<summary>参考答案</summary>
 
 ```python
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 app = FastAPI()
 
 
-@app.get("/")
-def read_root():
-    return {"message": "Hello, FastAPI!"}
-
-
-@app.get("/ping")
-def ping():
-    """健康检查接口，常用于确认服务是否存活"""
+@app.get("/health")
+def health():
     return {"status": "ok"}
 
 
-@app.get("/users")
-def list_users():
-    # 先用写死的假数据模拟，学了数据库后换成真数据
-    return [
-        {"id": 1, "name": "小明"},
-        {"id": 2, "name": "小红"},
-    ]
-
-
-@app.post("/users")
-def create_user():
-    # POST 方法：注意在浏览器地址栏是无法直接测试 POST 的，要用 /docs 页面
-    return {"message": "用户创建成功（假装的）"}
+client = TestClient(app)
+r = client.get("/health")
+print(r.status_code, r.json())
 ```
 
-保存后服务自动重启，刷新 `/docs` 可看到四个接口。
+输出：
 
-## 6. 给文档加点信息（可选）
+```text
+200 {'status': 'ok'}
+```
+
+</details>
+
+2. 新增一个 `GET /add/{a}/{b}` 接口（两个 `int` 参数），返回 `{"sum": a + b}`。
+
+<details>
+<summary>参考答案</summary>
 
 ```python
-app = FastAPI(
-    title="我的第一个 API",
-    description="跟着教程学习 FastAPI",
-    version="0.1.0",
-)
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+app = FastAPI()
+
+
+@app.get("/add/{a}/{b}")
+def add(a: int, b: int):
+    return {"sum": a + b}
+
+
+client = TestClient(app)
+r = client.get("/add/3/7")
+print(r.status_code, r.json())
 ```
 
-刷新 `/docs` 可以看到标题变化。
+输出：
 
-## 7. 常见问题
-
-**端口被占用：**
-
-```bash
-fastapi dev main.py --port 8001
+```text
+200 {'sum': 10}
 ```
 
-**改了代码没生效：** 确认使用 `fastapi dev`（自带热重载）；查看终端报错，语法错误会导致重启失败。
-
-**其他设备访问：**
-
-```bash
-fastapi dev main.py --host 0.0.0.0
-```
-
-再用电脑的局域网 IP（如 `192.168.1.100:8000`）访问。
-
-## 本章小结
-
-- `app = FastAPI()` 创建应用，`@app.get("/路径")` 注册接口。
-- `fastapi dev main.py` 启动开发服务器，改代码自动重启。
-- 返回字典/列表会自动变成 JSON。
-- `/docs` 是自动生成的交互文档，是主要的调试工具。
+</details>

@@ -1,206 +1,492 @@
 # 3.1 数组与切片
 
-数组是长度固定的同类型元素序列；切片是长度可变的序列，底层仍依赖数组，日常开发 95% 用切片。
+> 一句话：学会用数组和切片存放一组同类型的数据，日常开发几乎只用切片。
 
-## 数组：定长的序列
+## 知识点 1：数组——长度固定的值类型
 
-`var arr [3]int` 中，`3` 是长度（一旦声明永远不变），`int` 是元素类型（数组里只能装同一种类型）。
-
-声明后元素全是零值（int 是 0）：
-
-```go
-var arr [3]int      // [0 0 0]
-arr[0] = 10         // 下标从 0 开始
-arr[1] = 20
-
-nums := [3]int{1, 2, 3}         // 声明的同时初始化
-auto := [...]int{1, 2, 3, 4}    // [...] 让编译器自己数：len(auto) == 4
-
-fmt.Println(len(arr))           // 3
-fmt.Println(nums)               // [1 2 3]
-```
-
-### 数组的两个特点
-
-**特点 1：长度是类型的一部分。** `[3]int` 和 `[4]int` 是两种不同的类型——函数收 `[3]int`，你传 `[4]int` 编译器直接报错。
-
-**特点 2：赋值会复制整个数组。**
+- 写法 `[长度]元素类型`，长度是类型的一部分：`[3]int` 和 `[4]int` 是两种不同的类型
+- 没赋值的元素是零值；`[...]` 让编译器自己数长度
+- 数组是**值类型**：赋值、传参都会复制整个数组
 
 ```go
-a := [3]int{1, 2, 3}
-b := a          // b 是 a 的完整拷贝，两块独立内存
-b[0] = 100
-fmt.Println(a)  // [1 2 3] —— a 没变
-```
+package main
 
-## 切片：可变长的序列
+import "fmt"
 
-声明和数组只差一个"长度"：`[]` 里不写长度是切片，写了长度是数组。
+func main() {
+	var a [3]int               // 三个 0
+	b := [3]int{1, 2, 3}       // 字面量
+	c := [...]string{"x", "y"} // 长度由编译器数出来：2
+	a[0] = 10
 
-| 写法 | 结果 | 说明 |
-|------|------|------|
-| `var s []int` | nil 切片，长度 0 | 还没有内容的空切片 |
-| `s := []int{1, 2, 3}` | `[1 2 3]` | 最常用 |
-| `s := make([]int, 3)` | `[0 0 0]` | 长度 3，元素全是零值 |
-| `s := make([]int, 0, 10)` | `[]` | 长度 0，容量 10（预留空间） |
+	d := b // 复制了一份
+	d[0] = 100
 
-```go
-nums := []int{1, 2, 3}
-names := []string{"张三", "李四"}
-
-m := make([]int, 3)             // [0 0 0]
-fmt.Println(len(m), cap(m))     // 3 3
-```
-
-> nil 切片可以直接 append：`var s []int` 之后不用任何初始化，直接 `s = append(s, 1)` 就行（零值可用）。
-
-## 基本操作
-
-| 操作 | 语法 | 说明 |
-|------|------|------|
-| 访问 | `s[i]` | 下标从 0 开始 |
-| 修改 | `s[i] = v` | |
-| 长度 | `len(s)` | 元素个数 |
-| 容量 | `cap(s)` | 底层数组能容纳的个数 |
-| 遍历 | `for i, v := range s` | i 是下标，v 是元素副本 |
-| 判空 | `len(s) == 0` | 别用 `s == nil` |
-
-```go
-nums := []int{10, 20, 30}
-
-fmt.Println(nums[0])    // 10
-nums[1] = 200           // 修改
-fmt.Println(len(nums))  // 3
-
-for i, v := range nums {           // 2.4 的 for range
-    fmt.Println(i, v)              // 0 10 / 1 200 / 2 30
+	fmt.Println(a, len(a))
+	fmt.Println(b, d)
+	fmt.Printf("%v %T\n", c, c)
 }
 ```
 
-> **下标越界不是编译错误，是运行时崩溃**：`nums[5]` 会当场 panic（`index out of range [5] with length 3`）。访问前确保 `i < len(nums)`——配合 2.3 的短路求值：`if i < len(nums) && nums[i] > 0` 就是标准防越界姿势。
+运行结果：
 
-## append：追加元素
-
-```go
-var s []int
-s = append(s, 1)        // [1]
-s = append(s, 2, 3)     // [1 2 3]
-
-other := []int{4, 5}
-s = append(s, other...) // [1 2 3 4 5]，追加整个切片要 ... 展开
+```text
+[10 0 0] 3
+[1 2 3] [100 2 3]
+[x y] [2]string
 ```
 
-`append` 第一个参数是原切片，后面是要追加的元素（可多个），返回"加好之后的新切片"。
+## 知识点 2：创建切片
 
-> **append 的结果必须赋回去。**
->
-> ```go
-> append(s, 6)        // 编译报错：append(s, 6) (value of type []int) is not used
-> s = append(s, 6)    // 正确
-> ```
->
-> append 返回新的切片头（len+1），不赋回去就丢了。底层数组容量够时它直接写进共享的底层数组，原切片在原长度范围内的元素也会跟着变；容量不够时才分配新数组。编译器会当场拦住没赋回去的写法。
+切片是长度可变的序列，`[]` 里不写长度。三种常用创建方式：
 
-## 切一段：s[开始:结束]
-
-规则：**含头不含尾（左闭右开）**，`s[a:b]` 切出来的长度就是 b−a。
+- 字面量：`[]int{1, 2, 3}`
+- `make([]T, 长度)`：元素全是零值
+- `make([]T, 长度, 容量)`：预留空间，后面追加更省事
 
 ```go
-s := []int{0, 1, 2, 3, 4, 5}
+package main
 
-fmt.Println(s[1:4])    // [1 2 3]   下标 1、2、3，不含 4
-fmt.Println(s[:3])     // [0 1 2]   省略开始 = 从头
-fmt.Println(s[3:])     // [3 4 5]   省略结束 = 到尾
-fmt.Println(s[:])      // [0 1 2 3 4 5]
-```
+import "fmt"
 
-切出来的这段和原切片**共享**同一份数据。
+func main() {
+	a := []int{1, 2, 3}
+	b := make([]int, 3)     // [0 0 0]
+	c := make([]int, 0, 10) // 空，但预留了 10 个位置
 
-## 切片的本质：底层数组 + len + cap
-
-数组赋值是复制，切片赋值却不复制数据：
-
-```go
-a := []int{1, 2, 3}
-b := a              // 没有复制数据
-b[0] = 100
-fmt.Println(a)      // [100 2 3] —— a 也变了！
-```
-
-原因是：**切片本身不装数据**，它只是三个字段的小结构——指针（指向底层数组）+ 长度 len + 容量 cap。
-
-```mermaid
-flowchart LR
-    a["切片 a"] --> arr["底层数组 [1] [2] [3]"]
-    b["切片 b"] --> arr
-```
-
-`b := a` 复制的是这三个字段，不是数组本身。透过 b 改数据，透过 a 当然也看得见。子切片同理：
-
-```go
-s := []int{1, 2, 3, 4, 5}
-sub := s[1:3]       // [2 3]，指向原数组的中段
-sub[0] = 999
-fmt.Println(s)      // [1 999 3 4 5] —— 原切片跟着变
-```
-
-### 想要真正独立的副本：copy
-
-`copy(目标, 来源)`：先开好同样大小的新切片，把来源的内容复制进去。
-
-```go
-a := []int{1, 2, 3}
-b := make([]int, len(a))   // 先开好同样大小的新切片
-copy(b, a)                 // 把 a 的内容搬进去
-b[0] = 100
-fmt.Println(a)             // [1 2 3] —— 互不影响
-```
-
-> 容量与扩容：append 超出容量时，Go 会分配一个更大的新数组并把数据搬过去，新旧切片从此指向不同数组。新手记两条结论即可：
-> 1. **切片赋值/传参共享数据**，要独立副本用 `copy`
-> 2. **append 结果必须赋回原变量**
-
-## 二维切片
-
-切片的元素也可以是切片，表格、棋盘就用它：
-
-```go
-grid := [][]int{
-    {1, 2, 3},
-    {4, 5, 6},
+	fmt.Println(a, len(a), cap(a))
+	fmt.Println(b, len(b), cap(b))
+	fmt.Println(c, len(c), cap(c))
 }
-fmt.Println(grid[1][2])   // 6（第 2 行第 3 列）
 ```
 
-## 常用操作速查
+运行结果：
 
-| 需求 | 写法 |
+```text
+[1 2 3] 3 3
+[0 0 0] 3 3
+[] 0 10
+```
+
+`len` 是现有元素个数，`cap`（容量）是不重新分配内存最多能装多少个。
+
+## 知识点 3：读写与遍历
+
+- 下标从 0 开始：`s[i]` 读，`s[i] = v` 写
+- `for i, v := range s`：`i` 是下标，`v` 是元素的副本；不需要的用 `_` 忽略
+- 切片的元素也可以是切片，得到二维结构
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	s := []string{"Go", "Python", "Java"}
+	s[1] = "Rust"
+
+	for i, v := range s {
+		fmt.Println(i, v)
+	}
+	for _, v := range s { // 只要元素
+		fmt.Print(v, " ")
+	}
+	fmt.Println()
+
+	grid := [][]int{
+		{1, 2, 3},
+		{4, 5, 6},
+	}
+	fmt.Println(grid[1][2], len(grid), len(grid[0]))
+}
+```
+
+运行结果：
+
+```text
+0 Go
+1 Rust
+2 Java
+Go Rust Java 
+6 2 3
+```
+
+## 知识点 4：append 追加与扩容
+
+- `s = append(s, x)`：追加一个或多个元素；追加另一个切片要加 `...`
+- 容量不够时，Go 会换一块更大的新数组（容量大致翻倍），并把旧数据搬过去
+- `append` 返回新切片，**必须赋回去**
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	var s []int // nil 切片也能直接 append
+	s = append(s, 1)
+	s = append(s, 2, 3)
+	s = append(s, []int{4, 5}...)
+	fmt.Println(s)
+
+	// 观察扩容：容量不够时翻倍（具体倍数随 Go 版本可能略有不同）
+	var t []int
+	last := -1
+	for i := 0; i < 20; i++ {
+		t = append(t, i)
+		if cap(t) != last {
+			last = cap(t)
+			fmt.Println("len", len(t), "cap", cap(t))
+		}
+	}
+}
+```
+
+运行结果：
+
+```text
+[1 2 3 4 5]
+len 1 cap 4
+len 5 cap 8
+len 9 cap 16
+len 17 cap 32
+```
+
+## 知识点 5：切片表达式 s[a:b]
+
+- 左闭右开：包含下标 `a`，不含 `b`；结果长度是 `b-a`
+- 省略 `a` 表示从头，省略 `b` 表示到尾
+- 切出来的新切片和原切片**共用同一块底层数组**
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	s := []int{0, 1, 2, 3, 4, 5}
+
+	fmt.Println(s[1:4]) // 下标 1、2、3
+	fmt.Println(s[:2])  // 从头到下标 1
+	fmt.Println(s[3:])  // 从下标 3 到尾
+	fmt.Println(s[:])   // 全部
+
+	sub := s[2:4]
+	fmt.Println(len(sub), cap(sub)) // 容量一直算到底层数组末尾：6-2=4
+}
+```
+
+运行结果：
+
+```text
+[1 2 3]
+[0 1]
+[3 4 5]
+[0 1 2 3 4 5]
+2 4
+```
+
+## 知识点 6：共享底层数组的坑与 copy
+
+切片本身只是“指针 + len + cap”三个字段。赋值、传参、切一段，复制的都只是这三个字段，数据仍是同一份：
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	a := []int{1, 2, 3}
+	b := a // 共享同一份数据
+	b[0] = 100
+	fmt.Println(a) // a 也变了
+
+	s := []int{1, 2, 3, 4, 5}
+	sub := s[:2]
+	sub = append(sub, 99) // sub 还有容量，直接写进共享的数组，覆盖了 s[2]
+	fmt.Println(s, sub)
+}
+```
+
+运行结果：
+
+```text
+[100 2 3]
+[1 2 99 4 5] [1 2 99]
+```
+
+要独立副本，用 `copy(目标, 来源)`（目标要先开好空间），或 `slices.Clone`（Go 1.21+）：
+
+```go
+package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func main() {
+	a := []int{1, 2, 3}
+
+	b := make([]int, len(a))
+	copy(b, a)
+	c := slices.Clone(a)
+
+	b[0], c[1] = 100, 200
+	fmt.Println(a, b, c) // a 不受影响
+}
+```
+
+运行结果：
+
+```text
+[1 2 3] [100 2 3] [1 200 3]
+```
+
+## 知识点 7：删除与插入元素
+
+Go 没有内置的删除函数，用 `slices.Delete(s, 起, 止)` 删除 `s[起:止]`（Go 1.21+），结果要赋回去：
+
+```go
+package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func main() {
+	s := []int{10, 20, 30, 40, 50}
+
+	s = slices.Delete(s, 1, 2) // 删除下标 1 的元素
+	fmt.Println(s)
+
+	s = slices.Insert(s, 1, 25) // 在下标 1 处插入 25
+	fmt.Println(s)
+
+	// 传统写法：把后半段接到前半段后面
+	i := 2
+	s = append(s[:i], s[i+1:]...) // 删除下标 2
+	fmt.Println(s)
+}
+```
+
+运行结果：
+
+```text
+[10 30 40 50]
+[10 25 30 40 50]
+[10 25 40 50]
+```
+
+:::note
+删除、插入都是在原数组上就地搬动元素，旧的切片变量内容已经不可靠，所以一定写成 `s = ...`。
+:::
+
+## 知识点 8：nil 切片与空切片
+
+- `var s []int` 是 nil 切片；`[]int{}` 和 `make([]int, 0)` 是空切片
+- 两者 `len` 都是 0，打印都是 `[]`，都能 `append`、都能 `range`
+- 判断“有没有元素”用 `len(s) == 0`，不要用 `s == nil`
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	var a []int
+	b := []int{}
+
+	fmt.Println(a == nil, b == nil)
+	fmt.Println(len(a), len(b), a, b)
+
+	a = append(a, 1)
+	fmt.Println(a)
+}
+```
+
+运行结果：
+
+```text
+true false
+0 0 [] []
+[1]
+```
+
+## 知识点 9：slices 包常用函数
+
+`slices` 包（Go 1.21+）自带排序、查找等常用操作，不用自己写循环：
+
+| 函数 | 作用 |
 |------|------|
-| 判空 | `len(s) == 0` |
-| 追加 | `s = append(s, x)` |
-| 删除下标 i 的元素 | `s = append(s[:i], s[i+1:]...)` |
-| 求和 | `for _, v := range s { total += v }` |
-| 排序（就地修改） | `slices.Sort(s)` |
-| 是否包含 | `slices.Contains(s, x)` |
-| 最值 | `slices.Max(s)` / `slices.Min(s)` |
+| `slices.Sort(s)` | 从小到大排序（就地修改） |
+| `slices.Contains(s, x)` | 是否包含 |
+| `slices.Index(s, x)` | 第一次出现的下标，没有返回 -1 |
+| `slices.Reverse(s)` | 就地反转 |
+| `slices.Max(s)` / `slices.Min(s)` | 最大 / 最小值 |
+| `slices.Equal(a, b)` | 两个切片内容是否相同 |
+| `slices.BinarySearch(s, x)` | 在**已排序**的切片中二分查找 |
 
-> 排序、查找、最值用标准库 `slices` 包（Go 1.21+）：`import "slices"`。
+```go
+package main
 
-## 新手常见坑
+import (
+	"fmt"
+	"slices"
+)
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `panic: index out of range [5] with length 3` | 下标越界，运行时崩溃 | 访问前判 `len` |
-| `append(s, 6) (value of type []int) is not used` | append 结果没接收 | 写 `s = append(s, x)` |
-| `cannot use a (variable of type [3]int) as [4]int` | 数组长度是类型的一部分 | 长度不同的数组不能互相赋值 |
-| 改了 b，a 跟着变 | 切片赋值共享底层数组 | 独立副本用 `copy` |
-| `s[1:4]` 只有 3 个元素 | 左闭右开 | 长度 = 结束 − 开始 |
+func main() {
+	s := []int{30, 10, 50, 20, 40}
 
-## 本节小结
+	slices.Sort(s)
+	fmt.Println(s)
+	fmt.Println(slices.Contains(s, 20), slices.Index(s, 40))
+	fmt.Println(slices.Max(s), slices.Min(s))
 
-- 数组定长、赋值复制、长度属于类型——了解即可，实战用切片
-- 切片声明 `[]` 里不写长度；四种创建：nil、字面量、`make([]T, len)`、`make([]T, len, cap)`
-- `append` 追加（**结果必须赋回去**）、`s[a:b]` 左闭右开切段、`copy(dst, src)` 复制
-- **切片 = 指针 + len + cap**：赋值/切段共享底层数组，独立副本用 `copy`
-- 下标越界是运行时 panic，访问前判 `len`
-- 排序查找用标准库 `slices` 包
+	slices.Reverse(s)
+	fmt.Println(s)
+	fmt.Println(slices.Equal(s, []int{50, 40, 30, 20, 10}))
+
+	s2 := []int{1, 3, 5, 7}
+	pos, found := slices.BinarySearch(s2, 5)
+	fmt.Println(pos, found)
+}
+```
+
+运行结果：
+
+```text
+[10 20 30 40 50]
+true 3
+50 10
+[50 40 30 20 10]
+true
+2 true
+```
+
+## 常见错误
+
+**1. append 的结果没有接收**
+
+```go
+package main
+
+func main() {
+	s := []int{1, 2, 3}
+	append(s, 4)
+}
+```
+
+报错：
+
+```text
+# command-line-arguments
+./main.go:5:2: append(s, 4) (value of type []int) is not used
+```
+
+✅ 写成 `s = append(s, 4)`。
+
+**2. 下标越界：编译能过，运行时崩溃**
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	s := []int{1, 2, 3}
+	i := 5
+	fmt.Println(s[i])
+}
+```
+
+报错：
+
+```text
+panic: runtime error: index out of range [5] with length 3
+```
+
+✅ 访问前先判断 `i < len(s)`。
+
+**3. 把不同长度的数组当成同一种类型**
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	var a [3]int
+	var b [4]int
+	a = b
+	fmt.Println(a)
+}
+```
+
+报错：
+
+```text
+# command-line-arguments
+./main.go:8:6: cannot use b (variable of type [4]int) as [3]int value in assignment
+```
+
+✅ 数组长度属于类型，要么保证长度一致，要么直接改用切片。
+
+## 小结
+
+- 数组定长、值类型（赋值会复制），长度是类型的一部分；实战中基本用切片
+- 切片创建：字面量、`make([]T, len)`、`make([]T, len, cap)`；`len` 是元素数，`cap` 是容量
+- `append` 的结果必须赋回；容量不够时会换新数组
+- `s[a:b]` 左闭右开；切片赋值、传参、切段都共享底层数组，要独立副本用 `copy` / `slices.Clone`
+- 删除用 `slices.Delete`，插入用 `slices.Insert`，结果都要赋回
+- 判空用 `len(s) == 0`；排序、查找、最值交给 `slices` 包
+
+## 练习
+
+1. 创建切片 `[]int{5, 2, 8, 1}`，排序后追加 `9`，打印结果。
+2. 写一个函数 `sum(nums []int) int`，返回所有元素之和。
+3. 从 `[]int{1, 2, 3, 4, 5}` 中取出下标为偶数（0、2、4）的元素，得到新切片 `[1 3 5]`，原切片保持不变。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func sum(nums []int) int {
+	total := 0
+	for _, n := range nums {
+		total += n
+	}
+	return total
+}
+
+func main() {
+	// 1
+	s := []int{5, 2, 8, 1}
+	slices.Sort(s)
+	s = append(s, 9)
+	fmt.Println(s)
+
+	// 2
+	fmt.Println(sum([]int{1, 2, 3, 4}))
+
+	// 3
+	orig := []int{1, 2, 3, 4, 5}
+	odd := []int{}
+	for i, v := range orig {
+		if i%2 == 0 {
+			odd = append(odd, v)
+		}
+	}
+	fmt.Println(orig, odd)
+}
+```
+
+</details>

@@ -1,231 +1,350 @@
 # 2.3 运算符
 
-Go 的运算符分为算术、比较、逻辑、赋值、位运算几类。与其他语言差异较大的是：`++` 只能作语句、区间条件必须写完整、逻辑运算用符号而非 and/or、没有三元运算符和幂运算符。
+> 一句话：掌握 Go 的算术、比较、逻辑、赋值、位运算与字符串拼接，避开 `++` 和区间比较等常见坑。
 
-## 算术运算符
+## 知识点 1：算术运算符
 
-| 运算符 | 含义 |
-|-------|------|
-| `+` `-` `*` | 加、减、乘 |
-| `/` | 除法（两个整数相除，结果还是整数） |
-| `%` | 取余 |
+常用 `+`、`-`、`*`、`/`、`%`（取模/取余）：
 
-```go
-fmt.Println(5 + 2)    // 7
-fmt.Println(5 - 2)    // 3
-fmt.Println(5 * 2)    // 10
-fmt.Println(5 / 2)    // 2   ← 整数除法截断（见 2.2）
-fmt.Println(5 % 2)    // 1   ← 取余
-
-fmt.Println(5.0 / 2)     // 2.5（有浮点数参与才是浮点除法）
-fmt.Println(-5 % 2)      // -1（余数的符号跟随被除数；Python 中该结果是 1）
-```
-
-`/` 和 `%` 配合可以拆分数字。把 3725 秒拆成时分秒：
+- 两个整数相除会**向零截断小数**，想要小数就让至少一边是浮点数。
+- 取模 `%` 的余数符号跟随被除数（`-5 % 2` 得 `-1`）。
+- Go 没有幂运算符，求幂用 `math.Pow`（返回 `float64`）。
 
 ```go
-total := 3725
-hours := total / 3600          // 1     整除得"商"
-minutes := total % 3600 / 60   // 2     取余得"剩下的"，再拆
-seconds := total % 60          // 5
-fmt.Println(hours, minutes, seconds)
-```
+package main
 
-输出：
+import (
+	"fmt"
+	"math"
+)
 
-```text
-1 2 5
-```
+func main() {
+	fmt.Println(5 + 2)
+	fmt.Println(5 - 2)
+	fmt.Println(5 * 2)
+	fmt.Println(5 / 2)   // 整数除法截断小数
+	fmt.Println(5.0 / 2) // 有浮点参与才是浮点除法
+	fmt.Println(5 % 2)   // 取模
+	fmt.Println(-5 % 2)  // 余数符号跟随被除数
+	fmt.Println(math.Pow(2, 10))
 
-- 整数除法截断小数，需要小数时让一边变成浮点数
-- 余数的符号跟随被除数：`-5 % 2` 得 `-1`
-
-## 自增自减：++ 与 --
-
-```go
-i := 0
-i++          // ✅ i 变成 1
-i--          // ✅ i 变回 0
-fmt.Println(i)
-```
-
-`++` 和 `--` 是**语句**，不是表达式，不能嵌进任何表达式，也没有前缀写法。下面两行都编译不过：
-
-```go
-// ❌ 编译错误演示
-x := i++     // syntax error: unexpected ++ at end of statement
-++i          // syntax error: unexpected ++, expected }
-```
-
-- 同一行可以跟其他语句并列，如 `j++; fmt.Println(j)`；`for` 的收尾位置 `for i := 0; i < 5; i++` 也是惯用写法
-- 这是 Go 刻意的简化：C 语言里 `a[i++] = ++i` 这类依赖求值顺序的写法，在 Go 里根本写不出来
-
-## 比较运算符
-
-`==`、`!=`、`>`、`<`、`>=`、`<=`，结果都是 `bool`。
-
-```go
-fmt.Println(3 == 3)         // true
-fmt.Println(3 != 5)         // true
-fmt.Println("abc" == "abc") // true —— 字符串支持直接 == 比较
-fmt.Println("a" < "b")      // true（按字典序）
-```
-
-- **判等是两个等号 `==`**，一个 `=` 是赋值。`if x = 5 {}` 在 Go 里直接编译报错，不会静默通过
-- **只有相同类型才能比较**，int 变量和 float64 变量连 `==` 都不行，先转换：
-
-```go
-var a int = 3
-var b float64 = 3.0
-
-fmt.Println(a == b)             // ❌ mismatched types
-```
-
-```go
-fmt.Println(float64(a) == b)    // ✅ true
-```
-
-## 逻辑运算符：&&、||、!
-
-| 运算符 | 含义 | 示例 |
-|-------|------|------|
-| `&&` | 与（都要满足） | `age > 0 && age < 120` |
-| `\|\|` | 或（满足一个就行） | `day == 6 \|\| day == 7` |
-| `!` | 非（取反） | `!isDone` |
-
-Go 用符号，**不是** Python 的 `and/or/not`。
-
-```go
-age := 20
-hasTicket := true
-
-if age >= 18 && hasTicket {
-    fmt.Println("可以入场")
+	total := 3725
+	hours := total / 3600
+	minutes := total % 3600 / 60
+	seconds := total % 60
+	fmt.Printf("%d 秒 = %d 时 %d 分 %d 秒\n", total, hours, minutes, seconds)
 }
 ```
 
-输出：`可以入场`。
+运行结果：
 
-**区间条件必须写完整**，不能写成数学课的样子：
+```text
+7
+3
+10
+2
+2.5
+1
+-1
+1024
+3725 秒 = 1 时 2 分 5 秒
+```
+
+## 知识点 2：比较运算符
+
+比较运算符有 `==`、`!=`、`>`、`<`、`>=`、`<=`，结果都是 `bool`。判等用 `==`（不是 `=`）；字符串可直接按字典序比较；**不同类型必须先显式转换**再比较。
 
 ```go
-// ❌ 编译错误演示：18 <= age 的结果是 bool，bool 没法再和 60 比
+package main
+
+import "fmt"
+
+func main() {
+	fmt.Println(3 == 3)
+	fmt.Println(3 != 5)
+	fmt.Println("abc" == "abc")
+	fmt.Println("a" < "b")
+
+	var a int = 3
+	var b float64 = 3.0
+	fmt.Println(float64(a) == b) // 先转成同类型再比较
+}
+```
+
+运行结果：
+
+```text
+true
+true
+true
+true
+true
+```
+
+## 知识点 3：逻辑运算符与短路求值
+
+Go 用 `&&`（与）、`||`（或）、`!`（非），不用 `and`/`or`/`not`；也没有三元运算符 `a ? b : c`（用 `if/else`，见 2.4 节）。
+
+- **区间条件必须拆开写完整**：如 `age >= 18 && age <= 60`。
+- **短路求值（short-circuit）**：`&&` 左边为 `false` 时右边不执行；`||` 左边为 `true` 时右边不执行。可用来先做安全检查再访问元素。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	age := 20
+	day := 6
+	isDone := false
+
+	fmt.Println(age >= 18 && age <= 60) // 区间条件必须拆开写完整
+	fmt.Println(day == 6 || day == 7)
+	fmt.Println(!isDone)
+
+	// 短路求值：左边为 false，右边 s[0] 不会执行，避免越界 panic
+	s := ""
+	if len(s) > 0 && s[0] == 'A' {
+		fmt.Println("以 A 开头")
+	} else {
+		fmt.Println("空字符串，右侧未执行")
+	}
+}
+```
+
+运行结果：
+
+```text
+true
+true
+true
+空字符串，右侧未执行
+```
+
+## 知识点 4：赋值简写与 `++` / `--`
+
+赋值简写有 `+=`、`-=`、`*=`、`/=`、`%=`。**`i++` 和 `i--` 只能作为独立语句**，不能写进表达式（如 `j := i++`），也没有前缀写法（`++i`）。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	x := 10
+	x += 5 // 15
+	x -= 3 // 12
+	x *= 2 // 24
+	x /= 4 // 6
+	x %= 4 // 2
+	fmt.Println("x =", x)
+
+	i := 0
+	i++ // 只能独立成语句
+	i++
+	i--
+	fmt.Println("i =", i)
+}
+```
+
+运行结果：
+
+```text
+x = 2
+i = 1
+```
+
+## 知识点 5：位运算简述
+
+位运算符直接操作二进制位：`&`（按位与）、`|`（按位或）、`^`（按位异或）、`<<`（左移）、`>>`（右移）。
+
+:::warning
+`^` 是**按位异或**，不是幂运算。`2 ^ 10` 不报错但结果是 `8`，求幂用 `math.Pow(2, 10)`。
+:::
+
+```go
+package main
+
+import (
+	"fmt"
+	"math"
+)
+
+func main() {
+	a, b := 6, 3 // 二进制：0110 与 0011
+	fmt.Println("a & b =", a&b)
+	fmt.Println("a | b =", a|b)
+	fmt.Println("a ^ b =", a^b)
+	fmt.Println("1 << 3 =", 1<<3)
+	fmt.Println("8 >> 1 =", 8>>1)
+
+	// 注意：^ 是异或，不是幂运算
+	fmt.Println("2 ^ 10 =", 2^10)
+	fmt.Println("Pow(2, 10) =", math.Pow(2, 10))
+}
+```
+
+运行结果：
+
+```text
+a & b = 2
+a | b = 7
+a ^ b = 5
+1 << 3 = 8
+8 >> 1 = 4
+2 ^ 10 = 8
+Pow(2, 10) = 1024
+```
+
+## 知识点 6：字符串拼接
+
+少量拼接直接用 `+`；**循环里大量拼接时用 `strings.Builder`**，避免反复分配新字符串。
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+func main() {
+	s := "你好" + "，" + "Go"
+	fmt.Println(s)
+
+	// 循环里大量拼接时用 strings.Builder，避免反复分配内存
+	var b strings.Builder
+	for i := 0; i < 3; i++ {
+		b.WriteString("Go")
+	}
+	fmt.Println(b.String())
+}
+```
+
+运行结果：
+
+```text
+你好，Go
+GoGoGo
+```
+
+## 知识点 7：优先级
+
+常用优先级从高到低：`!` → `*` `/` `%` `<<` `>>` → `+` `-` → `==` `!=` `<` `<=` `>` `>=` → `&&` → `||`；**记不住就直接加括号。**
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	fmt.Println(1 + 2*3)               // 先乘除后加减：7
+	fmt.Println((1 + 2) * 3 / (4 - 5)) // 加括号最清晰：-9
+}
+```
+
+运行结果：
+
+```text
+7
+-9
+```
+
+## 常见错误
+
+**1. 把 `++` 写进表达式或写成前缀 `++i`**
+
+```go
+// ❌ 不能写进表达式
+j := i++
+```
+
+```text
+syntax error: unexpected ++ at end of statement
+```
+
+（若写成 `++i`，则报 `syntax error: unexpected ++, expected }`。）
+
+✅ 先独立写 `i++`，下一行再 `j := i`。
+
+**2. 把区间条件连着写**
+
+```go
+// ❌ 18 <= age 的结果是 bool
 if 18 <= age <= 60 {}
 ```
 
-```go
-if age >= 18 && age <= 60 {} // ✅ 每个条件都要写完整
+```text
+invalid operation: 18 <= age <= 60 (mismatched types untyped bool and untyped int)
 ```
 
-## 短路求值：右半边可能不执行
+✅ 拆成 `if age >= 18 && age <= 60 {}`。
 
-规则：
-
-- `&&` 左边为 false 时，右边**根本不会执行**
-- `||` 左边为 true 时，右边同理不执行
+**3. 在 `if` 里把 `==` 写成 `=`**
 
 ```go
-s := ""
+// ❌ 单等号是赋值
+if x = 5 {}
+```
 
-// len(s) > 0 为 false，s[0] 不会执行 —— 避免空字符串越界崩溃
-if len(s) > 0 && s[0] == 'A' {
-    fmt.Println("以 A 开头")
-} else {
-    fmt.Println("条件不成立，右边没有执行")
+```text
+syntax error: cannot use assignment x = 5 as value
+```
+
+✅ 判等用 `if x == 5 {}`。
+
+**4. 不同类型直接比较**
+
+```go
+// ❌ a 是 int，b 是 float64
+fmt.Println(a == b)
+```
+
+```text
+invalid operation: a == b (mismatched types int and float64)
+```
+
+✅ 先显式转换：`float64(a) == b`。
+
+## 小结
+
+- 整数相除截断小数，`%` 余数符号跟随被除数；求幂用 `math.Pow`，`^` 是异或。
+- 不同类型不能直接比较，判等用 `==`；区间条件必须拆成 `&&` 连接。
+- 逻辑运算用 `&&` `||` `!`；短路求值可用来先做安全检查再访问。
+- `i++` 和 `i--` 只能作为独立语句，不能写进表达式或写成 `++i`。
+- 少量拼接用 `+`，大量循环拼接用 `strings.Builder`；优先级拿不准就加括号。
+
+## 练习
+
+1. 判断整数 `n := 14` 是否为偶数并打印结果（`true` / `false`）。
+2. 不用三元运算符，用 `if` 求出 `a := 3`、`b := 5` 中的较大值并打印。
+3. 利用短路求值，安全判断 `s := "go"` 是否非空且首字节为 `'g'` 并打印。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	// 1. 判断偶数
+	n := 14
+	fmt.Println(n%2 == 0)
+
+	// 2. 用 if 求较大值
+	a, b := 3, 5
+	maxVal := a
+	if b > a {
+		maxVal = b
+	}
+	fmt.Println(maxVal)
+
+	// 3. 短路求值安全检查首字节
+	s := "go"
+	fmt.Println(len(s) > 0 && s[0] == 'g')
 }
 ```
 
-输出：`条件不成立，右边没有执行`（若没有 `len(s) > 0` 这道前提，`s[0]` 会 panic）。
-
-短路求值不只是省事，是防崩溃机制：把"保证安全的前提条件"写在左边，"可能出事的操作"写在右边。后面判断 nil、判断 map 里有没有键时都依赖这个顺序习惯。
-
-## 赋值运算符
-
-| 写法 | 等价于 |
-|------|--------|
-| `x += 5` | `x = x + 5` |
-| `x -= 3` | `x = x - 3` |
-| `x *= 2` | `x = x * 2` |
-| `x /= 4` | `x = x / 4` |
-| `x %= 4` | `x = x % 4` |
-
-```go
-x := 10
-x += 5    // 15
-x -= 3    // 12
-x *= 2    // 24
-x /= 4    // 6
-x %= 4    // 2
-fmt.Println(x)
-```
-
-输出：`2`。
-
-执行顺序与 2.1 相同：先算右边，再存回左边。
-
-## 位运算符（认识即可）
-
-| 运算符 | 含义 |
-|-------|------|
-| `&` | 按位与 |
-| `\|` | 按位或 |
-| `^` | 按位异或 |
-| `<<` `>>` | 左移 / 右移 |
-
-```go
-fmt.Println(1 << 3)   // 8（1 左移 3 位 = 乘 2³）
-```
-
-**`^` 不是幂运算**：`2 ^ 10` 不报错但结果是 8（异或结果），属于"不报错的错"。幂运算用 `math.Pow`（见下节）。
-
-## Go 没有的运算符
-
-| 其他语言有 | Go 的替代方案 |
-|-----------|-------------|
-| 三元运算符 `a ? b : c` | 没有，写 if/else |
-| `**` 或 `^`（幂运算） | `math.Pow(2, 10)`（返回 float64） |
-| 前缀 `++i` | 只有后缀 `i++`（它是语句，不能放进表达式；但能与其它语句同行并列） |
-| Python 的 `and` / `or` / `not` | `&&` / `\|\|` / `!` |
-
-```go
-// max = a > b ? a : b 在 Go 里只能写：
-a, b := 3, 5
-max := a
-if b > a {
-    max = b
-}
-fmt.Println(max)   // 5
-```
-
-多写几行换来的是可读性：每种写法只有一种含义。
-
-## 运算优先级
-
-大致规律（只列最常用部分）：`!` > 乘除取余（含移位 `<<`、`>>`）> 加减 > 比较 > `&&` > `||`。位运算有一套自己的完整层级，需要精确对照时查官方优先级表，或干脆加括号。
-
-最佳实践：**记不住就加括号**。
-
-```go
-a, b, c, d, e := 1, 2, 3, 4, 5
-result := (a + b) * c / (d - e)
-fmt.Println(result)   // -9
-```
-
-## 新手常见坑
-
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `syntax error: unexpected ++ ...`（完整文案随出错位置而变） | `++` 被写进了表达式（`x := i++`）或写成前缀（`++i`） | `++`/`--` 只能作语句使用，不能写进表达式 |
-| `mismatched types int and float64` | 不同类型不能比较/运算 | 先显式转换（见 2.2） |
-| `invalid operation: 18 <= age <= 60` | 区间条件写成了数学式 | 拆成 `age >= 18 && age <= 60` |
-| `cannot use assignment x = 5 as value` | if 条件里把 `==` 写成了 `=` | 判等用 `==` |
-| `2 ^ 10` 得 8（不报错） | `^` 是异或不是幂 | 幂用 `math.Pow` |
-
-## 本节小结
-
-- 算术运算符照常用，牢记整数除法截断；`/` + `%` 配合可拆分数字
-- `++`/`--` 只能作语句使用（可与别的语句同行、可放在 for 收尾位置），不能嵌进表达式
-- 字符串能直接 `==` 比较；不同类型比较要先转换
-- 逻辑运算用 `&&` `||` `!`；区间条件写完整；短路求值是防崩溃机制
-- Go 没有三元运算符、没有幂运算符（`^` 是异或），用 if/else 和 `math.Pow`
-- 优先级记不住就加括号
+</details>

@@ -1,218 +1,420 @@
 # 3.2 map 映射
 
-map 是键值对集合：按键直接存取，键必须是可比较类型（字符串、数字、结构体等）。类似 Python 的 dict、Java 的 HashMap。写法统一为 `map[键类型]值类型`。
+> 一句话：用 map 存“键 → 值”对，按键秒查，学会增删改查、遍历、计数和去重。
 
-## 声明与创建
+## 知识点 1：创建 map
 
-| 写法 | 结果 | 说明 |
-|------|------|------|
-| `m := make(map[string]int)` | 空 map，可写入 | 最常用 |
-| `m := map[string]int{"张三": 90}` | 创建并初始化 | 一开始就有数据时用 |
-| `var m map[string]int` | nil map | **只能读，写入会 panic** |
+- 类型写法 `map[键类型]值类型`；键必须是可比较类型（字符串、数字、布尔等），切片、map、函数不能当键
+- `make(map[K]V)` 创建空 map；字面量创建并初始化；`var m map[K]V` 得到的是 nil map（只能读，不能写）
 
 ```go
-scores := make(map[string]int)      // 空 map
+package main
 
-scores2 := map[string]int{          // 字面量创建并初始化
-    "张三": 90,
-    "李四": 85,     // 换行写时，最后一项后面的逗号必须有
-}
-fmt.Println(len(scores2))           // 2
-```
+import "fmt"
 
-> **nil map 不能写入**。nil 切片可以直接 append（见 3.1），map 没有对应规则：
->
-> ```go
-> var m map[string]int    // 只声明不初始化 → m 是 nil
-> m["a"] = 1              // 错误示例：panic: assignment to entry in nil map
-> ```
->
-> 规则：**map 用前必须 make 或字面量初始化**；nil map 只能读（读到零值）。
+func main() {
+	a := make(map[string]int)
+	a["张三"] = 90
 
-## 增删改查
+	b := map[string]int{
+		"张三": 90,
+		"李四": 85, // 多行写时，最后一项也要有逗号
+	}
 
-**键不存在就新增，存在就覆盖**——增和改是同一个语法，没有单独的新增写法。
+	var c map[string]int // nil map
 
-| 操作 | 语法 | 说明 |
-|------|------|------|
-| 增 / 改 | `m[k] = v` | 同一个语法 |
-| 查 | `v := m[k]` | 键不存在返回零值 |
-| 删 | `delete(m, k)` | 删不存在的键**静默无事**，不报错 |
-| 数量 | `len(m)` | 键值对个数 |
-
-```go
-scores := make(map[string]int)
-
-scores["张三"] = 90           // 增
-scores["李四"] = 85           // 增
-scores["张三"] = 95           // 改：覆盖成 95
-
-fmt.Println(scores["张三"])   // 95
-
-delete(scores, "李四")        // 删：内置 delete 函数
-fmt.Println(len(scores))      // 1
-```
-
-## 查不存在的键：comma ok
-
-查不存在的键**不报错**，返回值类型的零值——和 Python 抛 KeyError 相反。但这带来歧义：查到 0，是"考了 0 分"还是"查无此人"？comma ok 用来消除歧义：多接一个 bool，键存在为 true。
-
-| 写法 | 结果 |
-|------|------|
-| `v := m[k]` | 键不存在时 v 是零值，"0 分"和"查无此人"分不开 |
-| `v, ok := m[k]` | 多接一个 bool，键是否存在一清二楚 |
-
-```go
-scores := map[string]int{"张三": 90}
-
-fmt.Println(scores["路人甲"])   // 0 —— 不报错，返回值类型的零值
-
-score, ok := scores["张三"]
-if ok {
-    fmt.Println("找到了，分数是", score)
-} else {
-    fmt.Println("查无此人")
-}
-
-// 配合 2.4 的 if 初始化语句，Go 程序员的惯用写法：
-if score, ok := scores["张三"]; ok {
-    fmt.Println("分数是", score)
+	fmt.Println(a, len(a))
+	fmt.Println(b, len(b))
+	fmt.Println(c == nil, len(c), c["任何键"]) // nil map 可以读
 }
 ```
 
-使用时机：**"键不存在"和"值恰好是零值"需要区分时**用 comma ok；无所谓时（比如计数器）直接取。
+运行结果：
 
-## 遍历 map：顺序是随机的
+```text
+map[张三:90] 1
+map[张三:90 李四:85] 2
+true 0 0
+```
 
-还是 2.4 的 for range，两个变量这次是**键、值**：
+`fmt` 打印 map 时会按键排序，所以输出稳定。
 
-| 写法 | 含义 |
-|------|------|
-| `for k, v := range m` | 同时取键和值 |
-| `for k := range m` | 只取键 |
+## 知识点 2：增删改查
 
-> **遍历顺序是随机的**：每次遍历（同一进程内多次遍历也会变）顺序都可能不同。这是 Go 故意的——防止写出依赖顺序的代码。
+- 增和改是同一个写法 `m[k] = v`：键不存在就新增，存在就覆盖
+- 查 `m[k]`：键不存在时返回值类型的零值，**不会报错**
+- 删 `delete(m, k)`：键不存在也不报错
+- `len(m)` 是键值对个数
 
 ```go
-scores := map[string]int{"张三": 90, "李四": 85, "王五": 78}
+package main
 
-for name, score := range scores {
-    fmt.Println(name, score)
-}
+import "fmt"
 
-for name := range scores {     // 只要键
-    fmt.Println(name)
+func main() {
+	scores := make(map[string]int)
+
+	scores["张三"] = 90 // 增
+	scores["李四"] = 85
+	scores["张三"] = 95 // 改
+	fmt.Println(scores["张三"], len(scores))
+
+	delete(scores, "李四") // 删
+	delete(scores, "路人") // 删不存在的键：什么也不发生
+	fmt.Println(scores, len(scores))
+
+	fmt.Println(scores["路人"]) // 查不存在的键：得到零值 0
 }
 ```
 
-要按顺序输出，先把键收集成切片、排序，再按键取值——固定三步套路：
+运行结果：
+
+```text
+95 2
+map[张三:95] 1
+0
+```
+
+## 知识点 3：comma-ok——区分“没有这个键”和“值恰好是零值”
+
+`v, ok := m[k]`：`ok` 为 `true` 表示键存在。常和 `if` 的初始化语句连用。
 
 ```go
-import "slices"
+package main
 
-keys := make([]string, 0, len(scores))
-for k := range scores {
-    keys = append(keys, k)
-}
-slices.Sort(keys)
+import "fmt"
 
-for _, k := range keys {
-    fmt.Println(k, scores[k])   // 按键的字典序输出
+func main() {
+	scores := map[string]int{"张三": 90, "小明": 0}
+
+	fmt.Println(scores["小明"], scores["路人"]) // 都是 0，分不清
+
+	v, ok := scores["小明"]
+	fmt.Println(v, ok) // 有这个人，成绩就是 0
+
+	if v, ok := scores["路人"]; ok {
+		fmt.Println("找到了", v)
+	} else {
+		fmt.Println("查无此人")
+	}
 }
 ```
 
-## 键和值的类型
+运行结果：
 
-### 值类型：任意类型都能装
-
-`map[string]int` 里的 int 换成任何类型都行，类型从外往里读：
-
-| 写法 | 含义 |
-|------|------|
-| `map[string][]string` | 值是切片 |
-| `map[string]map[string]string` | 值是嵌套 map |
-| `map[string]Student` | 值是结构体——实际项目最常见的形态，见下一节 |
-
-```go
-// 值是切片：一个人多个爱好
-hobbies := map[string][]string{
-    "张三": {"篮球", "编程"},
-    "李四": {"阅读"},
-}
-hobbies["张三"] = append(hobbies["张三"], "游泳")
-
-// 值是 map：嵌套
-users := map[string]map[string]string{
-    "u1001": {"name": "张三", "city": "北京"},
-}
-fmt.Println(users["u1001"]["name"])   // 张三
+```text
+0 0
+0 true
+查无此人
 ```
 
-### 键类型：必须可比较
+## 知识点 4：遍历——顺序是随机的
 
-键的限制只有一条：**键必须是可比较的类型**（能跑 `==`）。string、int、bool、数组都行；**切片、map、函数不能当键**——它们不支持 `==`，编译报错 `invalid map key type`。
-
-## 经典应用：计数器
+- `for k, v := range m` 遍历键值；`for k := range m` 只要键
+- Go 故意打乱遍历顺序，**不能依赖**它；需要稳定输出时，先把键取出来排序
+- `slices.Sorted(maps.Keys(m))` 一行搞定（Go 1.23+）
 
 ```go
-words := []string{"go", "python", "go", "java", "go", "python"}
+package main
 
-counter := make(map[string]int)
-for _, w := range words {
-    counter[w]++      // 一行完成统计
+import (
+	"fmt"
+	"maps"
+	"slices"
+)
+
+func main() {
+	scores := map[string]int{"张三": 90, "李四": 85, "王五": 78}
+
+	// 顺序每次运行可能不同
+	for name, score := range scores {
+		fmt.Println(name, score)
+	}
+
+	fmt.Println("--- 按键排序后遍历 ---")
+	for _, name := range slices.Sorted(maps.Keys(scores)) {
+		fmt.Println(name, scores[name])
+	}
+}
+```
+
+运行结果（上半部分顺序每次可能不同）：
+
+```text
+张三 90
+李四 85
+王五 78
+--- 按键排序后遍历 ---
+张三 90
+李四 85
+王五 78
+```
+
+Go 1.21 及更早没有 `maps.Keys` 的这个用法，写成三步：收集键到切片 → `slices.Sort` → 按序取值。
+
+## 知识点 5：用 map 做计数和分组
+
+键不存在时 `m[k]` 返回零值，所以计数可以直接 `m[k]++`；值是切片时，`append` 同样能直接用。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	words := []string{"go", "java", "go", "python", "go", "java"}
+
+	count := make(map[string]int)
+	for _, w := range words {
+		count[w]++
+	}
+	fmt.Println(count)
+
+	// 按首字母分组：值是切片
+	groups := make(map[byte][]string)
+	for _, w := range words {
+		groups[w[0]] = append(groups[w[0]], w)
+	}
+	fmt.Println(groups['g'], groups['j'], groups['p'])
+}
+```
+
+运行结果：
+
+```text
+map[go:3 java:2 python:1]
+[go go go] [java java] [python]
+```
+
+## 知识点 6：用 map 实现集合（去重）
+
+Go 没有内置集合类型。用 `map[T]struct{}`（空结构体不占内存）或 `map[T]bool` 表示：键存在就是“在集合里”。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	nums := []int{3, 1, 3, 2, 1, 3}
+
+	set := make(map[int]struct{})
+	for _, n := range nums {
+		set[n] = struct{}{}
+	}
+
+	_, has2 := set[2]
+	_, has9 := set[9]
+	fmt.Println(len(set), has2, has9)
+}
+```
+
+运行结果：
+
+```text
+3 true false
+```
+
+## 知识点 7：值是结构体时不能直接改字段
+
+`m[k]` 取出来的是一份拷贝，Go 不允许对拷贝的字段赋值。做法：取出来改完再放回去（结构体见 3.3）。
+
+```go
+package main
+
+import "fmt"
+
+type Student struct {
+	Name string
+	Age  int
 }
 
-fmt.Println(counter)  // map[go:3 java:1 python:2]
+func main() {
+	m := map[string]Student{"a": {Name: "张三", Age: 18}}
+
+	s := m["a"] // 取出拷贝
+	s.Age++     // 改拷贝
+	m["a"] = s  // 放回去
+	fmt.Println(m["a"])
+}
 ```
 
-`counter[w]++` 第一次遇到新键也不会出错：键不存在 → 取到零值 0 → 加 1 → 存回。不用先判断"键在不在，不在先设 0"。
+运行结果：
 
-`fmt` 打印 map 时按字典序输出，这和 range 遍历的随机顺序是两回事。
+```text
+{张三 19}
+```
 
-## map 的赋值与传参：共享
+如果值改用指针 `map[string]*Student`，就能直接 `m["a"].Age++`（见 3.4）。
 
-和切片一样（3.1），map 赋值、传参**不复制数据**，两端指向同一份数据：
+## 知识点 8：map 是共享的；clear 与 maps 包
+
+- map 赋值、传参不复制数据，多个变量指向同一份，函数里改了外面能看到
+- `clear(m)` 清空所有键值（Go 1.21+）
+- `maps.Clone(m)` 得到独立副本（Go 1.21+）
 
 ```go
-m1 := map[string]int{"a": 1}
-m2 := m1            // 指向同一份数据
-m2["a"] = 100
-fmt.Println(m1)     // map[a:100] —— m1 也变了
+package main
+
+import (
+	"fmt"
+	"maps"
+)
+
+func addOne(m map[string]int) {
+	m["new"] = 1 // 改的是同一份数据
+}
+
+func main() {
+	m1 := map[string]int{"a": 1}
+	m2 := m1
+	m2["a"] = 100
+	addOne(m1)
+	fmt.Println(m1)
+
+	m3 := maps.Clone(m1) // 独立副本
+	m3["a"] = -1
+	fmt.Println(m1["a"], m3["a"])
+
+	clear(m1)
+	fmt.Println(len(m1), len(m3))
+}
 ```
 
-- 把 map 传进函数，函数内的修改外面全看得见
-- 该特性与结构体（3.3）、指针（3.4）的语义会串成完整的图景
+运行结果：
 
-## 常用操作速查
+```text
+map[a:100 new:1]
+100 -1
+0 2
+```
 
-| 需求 | 写法 |
-|------|------|
-| 创建空 map | `m := make(map[K]V)` |
-| 创建并初始化 | `m := map[K]V{k1: v1}` |
-| 增 / 改 | `m[k] = v` |
-| 查（区分不存在） | `v, ok := m[k]` |
-| 删 | `delete(m, k)` |
-| 键值对个数 | `len(m)` |
-| 遍历 | `for k, v := range m` |
-| 有序遍历 | 收集键 → `slices.Sort` → 按序取值 |
-| 计数 | `m[k]++` |
+:::warning
+map 不是并发安全的：多个 goroutine 同时读写同一个 map 会崩溃，需要加锁（5.3 讲）。
+:::
 
-## 新手常见坑
+## 常见错误
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `panic: assignment to entry in nil map` | 对只声明未初始化的 nil map 写入 | 先 `make(map[K]V)` 或字面量初始化 |
-| 查不存在的键得到 0 / "" / false | 返回值类型的零值，不是 bug | 要区分就用 `v, ok := m[k]` |
-| 每次运行遍历顺序不一样 | Go 故意打乱遍历顺序 | 收集键 → `slices.Sort` → 按序取值 |
-| `invalid operation: m1 == m2` | map 之间不能比较 | 只能和 nil 比较 |
-| `invalid map key type []int` | 切片、map、函数不能当键 | 改用可比较类型当键 |
-| `syntax error: unexpected newline in composite literal; possibly missing comma or }` | 字面量换行写时最后一项漏了逗号 | 补上逗号 |
+**1. 往 nil map 里写入**
 
-## 本节小结
+```go
+package main
 
-- map 是键值对：`map[键类型]值类型`；**用前必须 make 或字面量初始化**，nil map 一写就 panic
-- 增/改同一个语法 `m[k] = v`，删用 `delete(m, k)`
-- **查不存在的键返回零值不报错**；要区分就用 comma ok：`if v, ok := m[k]; ok`
-- 遍历顺序随机是故意的；要有序：收集键 → 排序 → 按序取
-- 计数器 `counter[w]++` 是 map 最高频的实战套路
-- map 赋值/传参共享数据；切片、map、函数不能当键
+func main() {
+	var m map[string]int
+	m["a"] = 1
+}
+```
+
+报错：
+
+```text
+panic: assignment to entry in nil map
+```
+
+✅ 先初始化：`m := make(map[string]int)`。
+
+**2. 直接修改 map 里结构体的字段**
+
+```go
+package main
+
+type Student struct{ Age int }
+
+func main() {
+	m := map[string]Student{"a": {Age: 18}}
+	m["a"].Age = 19
+}
+```
+
+报错：
+
+```text
+# command-line-arguments
+./main.go:7:2: cannot assign to struct field m["a"].Age in map
+```
+
+✅ 取出整个结构体，改完再放回去（见知识点 7）。
+
+**3. 用切片当键**
+
+```go
+package main
+
+func main() {
+	m := map[[]int]string{}
+	_ = m
+}
+```
+
+报错：
+
+```text
+# command-line-arguments
+./main.go:4:11: invalid map key type []int
+```
+
+✅ 换成可比较的类型，比如字符串或数组 `[2]int`。
+
+## 小结
+
+- `map[K]V`：用前必须 `make` 或字面量初始化，nil map 只能读，写入会 panic
+- 增改同一个写法 `m[k] = v`，删用 `delete`；查不存在的键返回零值，不报错
+- 要区分“没有键”和“零值”，用 `v, ok := m[k]`
+- 遍历顺序随机；要稳定输出就先排序键（`slices.Sorted(maps.Keys(m))`）
+- 计数用 `m[k]++`，集合用 `map[T]struct{}`
+- map 赋值、传参是共享的；独立副本用 `maps.Clone`，清空用 `clear`
+- map 里的结构体值不能直接改字段；map 非并发安全
+
+## 练习
+
+1. 统计字符串 `"hello world"` 中每个字母出现的次数（忽略空格），按字母顺序打印。
+2. 给定 `[]string{"a", "b", "a", "c", "b"}`，输出去重后的元素个数。
+3. 写函数 `lookup(m map[string]int, k string) string`：键存在返回 `"找到 值"`，不存在返回 `"没有"`。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+)
+
+func lookup(m map[string]int, k string) string {
+	if v, ok := m[k]; ok {
+		return fmt.Sprint("找到 ", v)
+	}
+	return "没有"
+}
+
+func main() {
+	// 1
+	count := make(map[rune]int)
+	for _, ch := range "hello world" {
+		if ch != ' ' {
+			count[ch]++
+		}
+	}
+	for _, ch := range slices.Sorted(maps.Keys(count)) {
+		fmt.Printf("%c:%d ", ch, count[ch])
+	}
+	fmt.Println()
+
+	// 2
+	set := make(map[string]struct{})
+	for _, s := range []string{"a", "b", "a", "c", "b"} {
+		set[s] = struct{}{}
+	}
+	fmt.Println(len(set))
+
+	// 3
+	m := map[string]int{"a": 1}
+	fmt.Println(lookup(m, "a"), lookup(m, "z"))
+}
+```
+
+</details>

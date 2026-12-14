@@ -1,101 +1,138 @@
-# 2.1 插入数据：Create
+# 2.1 插入数据 Create
 
-用 `Create` 向 `users` 表写入数据。
+使用 `Create` 插入单条或批量记录，必须传**指针**，否则 GORM 无法把数据库生成的自增 `ID` 回填到结构体里。
 
-## 插入一条记录
+## 1. 插入单条与读取结果
 
 ```go
 user := model.User{
-    Username: "zhangsan",
-    Password: "$2a$10$xxxx", // 假设是加密后的密码
-    Nickname: "小三",
-    Status:   1,
+	Username: "zhangsan",
+	Password: "$2a$10$hashedpassword",
+	Nickname: "张三",
+	Status:   1,
 }
 
 result := db.DB.Create(&user)
-// INSERT INTO `users` (`username`,`password`,`nickname`,`status`,`created_at`,`updated_at`)
-// VALUES ('zhangsan','$2a$10$xxxx','小三',1,'2026-01-01 12:00:00','2026-01-01 12:00:00')
-
-result.Error        // 错误信息，nil 表示成功
-result.RowsAffected // 影响行数，插入成功是 1
-user.ID             // 自增主键已回填，例如 1
+if result.Error != nil {
+	return result.Error
+}
+fmt.Printf("新用户 ID=%d, 影响行数=%d\n", user.ID, result.RowsAffected)
 ```
 
-要点：
+生成的 SQL（`CreatedAt`、`UpdatedAt` 由 GORM 自动填充）：
 
-- **必须传指针** `Create(&user)`，传值时 GORM 无法回填自增 ID；
-- `CreatedAt`/`UpdatedAt` 不用手动赋值，GORM 自动填当前时间；
-- 带 `default` 标签的字段取零值时不出现在 INSERT 中，走数据库默认值（本教程 `Status` 标了 `default:1`）；无 `default` 标签的字段零值照常写入。
+```sql
+INSERT INTO `users` (`username`,`password`,`nickname`,`status`,`login_count`,`last_login_at`,`created_at`,`updated_at`,`deleted_at`)
+VALUES ('zhangsan','$2a$10$hashedpassword','张三',1,0,NULL,'2026-12-14 14:20:00','2026-12-14 14:20:00',NULL)
+```
 
-## 批量插入
+预期输出：
 
-切片直接传入生成**一条**多值 INSERT：
+```text
+新用户 ID=1, 影响行数=1
+```
+
+## 2. 批量插入与分批插入
+
+传入切片会合并成**一条**多值 `INSERT`，比循环逐条 `Create` 快很多：
 
 ```go
 users := []model.User{
-    {Username: "lisi", Status: 1},
-    {Username: "wangwu", Status: 1},
-    {Username: "zhaoliu", Status: 1},
+	{Username: "lisi", Password: "p1", Nickname: "李四"},
+	{Username: "wangwu", Password: "p2", Nickname: "王五"},
+	{Username: "zhaoliu", Password: "p3", Nickname: "赵六"},
 }
-db.DB.Create(&users)
-// INSERT INTO `users` (`username`,`status`,...) VALUES ('lisi',1,...),('wangwu',1,...),('zhaoliu',1,...)
 
-for i := range users {
-    fmt.Println(users[i].ID) // 每条的 ID 都已回填
+if err := db.DB.Create(&users).Error; err != nil {
+	return err
+}
+for _, u := range users {
+	fmt.Printf("username=%s id=%d status=%d\n", u.Username, u.ID, u.Status)
 }
 ```
 
-数据量大时用 `CreateInBatches` 分批写入，避免单条 SQL 过大：
+预期输出（每条的 `ID` 和数据库默认值 `Status=1` 均已回填）：
 
-```go
-db.DB.CreateInBatches(&users, 100) // 每批 100 条
+```text
+username=lisi id=2 status=1
+username=wangwu id=3 status=1
+username=zhaoliu id=4 status=1
 ```
 
-## 控制写入的字段
-
-默认写所有非零值字段，可用 `Select` / `Omit` 控制：
+数据量上万条时，用 `CreateInBatches` 分批写入，避免单条 SQL 超过数据库包大小上限：
 
 ```go
-// 只写这两个字段，其余列用数据库默认值
-db.DB.Select("Username", "Password").Create(&user)
+err := db.DB.CreateInBatches(&users, 100).Error // 每批 100 条
+```
 
-// 除 Nickname 之外都写
+## 3. 零值与 `default` 标签陷阱
+
+`User.Status` 定义了 `gorm:"default:1"`。插入时如果 `Status: 0`（Go 的 `int` 零值），**GORM 默认会省略该列**，最终存进数据库的是 `1` 而不是 `0`！
+
+三种处理方式：
+
+```go
+// 方式 1：用 Select 显式包含该列（会按真实值 0 写入）
+user := model.User{Username: "disabled_user", Password: "p", Status: 0}
+db.DB.Select("Username", "Password", "Status").Create(&user)
+
+// 方式 2：用 map 插入（保留所有零值，但不会自动回填自增 ID 和钩子）
+db.DB.Model(&model.User{}).Create(map[string]any{
+	"username": "disabled_user2",
+	"password": "p",
+	"status":   0,
+})
+
+// 方式 3：模型定义时把该字段改成指针 *int，nil 走默认值，指向 0 则写 0
+```
+
+同理，可用 `Omit` 排除不想写入的字段：
+
+```go
 db.DB.Omit("Nickname").Create(&user)
 ```
 
-需要显式写入零值时（如带 `default:1` 的 `status` 要存 0），用 `Select` 指定字段即可写入。
+## 4. Upsert：存在则更新（或忽略）
 
-## Upsert：存在则更新
-
-`username` 有唯一索引，重复插入报 `Error 1062: Duplicate entry`。实现「不存在则插入、存在则更新该列」用 `clause.OnConflict`：
+当 `username` 建了唯一索引时，重复插入会触发 `Error 1062: Duplicate entry`。用 `clause.OnConflict` 处理：
 
 ```go
 import "gorm.io/gorm/clause"
 
-db.DB.Clauses(clause.OnConflict{
-    Columns:   []clause.Column{{Name: "username"}},            // 冲突判定列
-    DoUpdates: clause.AssignmentColumns([]string{"nickname"}), // 冲突时更新哪些列
-}).Create(&user)
-// INSERT INTO `users` (...) VALUES (...)
-// ON DUPLICATE KEY UPDATE `nickname`=VALUES(`nickname`)
+user := model.User{Username: "zhangsan", Password: "p", Nickname: "张三-新"}
+
+// 1. 冲突时更新指定列
+err := db.DB.Clauses(clause.OnConflict{
+	Columns:   []clause.Column{{Name: "username"}},
+	DoUpdates: clause.AssignmentColumns([]string{"nickname", "updated_at"}),
+}).Create(&user).Error
+
+// 2. 冲突时什么都不做（不报错）
+err = db.DB.Clauses(clause.OnConflict{
+	DoNothing: true,
+}).Create(&user).Error
 ```
 
-## 写法速查
+MySQL 生成的 SQL：
 
-| 需求 | 写法 |
-|------|------|
-| 插入后拿到自增 ID | 传指针，读 `user.ID` |
-| 插入一批 | `Create(&slice)`，一条 SQL |
-| 大批量导入 | `CreateInBatches(&slice, 100)` |
-| 某字段写零值 | `Select` 指定字段 |
-| 不写某字段 | `Omit` 或不赋值 |
-| 重复插入不报错、改更新 | `clause.OnConflict` |
+```sql
+INSERT INTO `users` (...) VALUES (...)
+ON DUPLICATE KEY UPDATE `nickname`=VALUES(`nickname`),`updated_at`=VALUES(`updated_at`)
+```
 
-## 注意事项
+> 说明：如果在 1.1 中开启了 `TranslateError: true`，普通 `Create` 遇唯一键冲突时可以用 `errors.Is(err, gorm.ErrDuplicatedKey)` 直接判断，不用再去匹配 MySQL 错误码 `1062`。
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `user.ID` 插入后还是 0 | 传了值 `Create(user)` 而非指针 | 用 `Create(&user)` |
-| 带 default 标签的字段想存 0 没存进去 | 该字段取零值时被省略，走库默认值 | 用 `Select` 显式指定（无 default 标签字段零值本就会写库） |
-| 报 `Error 1062: Duplicate entry` | 唯一索引列冲突 | 用 Upsert，或插入前先查重 |
-| 循环逐条 `Create` 导入慢 | 每条一次网络往返 | 改传切片批量插入 |
+## 常见坑
+
+| 现象 | 原因 | 解决办法 |
+| --- | --- | --- |
+| `Create` 后 `user.ID` 仍是 `0` | 传了值 `Create(user)` | 传指针 `Create(&user)` |
+| 带 `default:1` 的字段想存 `0` 结果成了 `1` | 零值字段被省略，走数据库默认值 | 用 `Select` 显式指定，或模型字段改为 `*int` |
+| 用 `map` 插入后发现 `CreatedAt` 或 `ID` 没回填 | `map` 不会自动回填主键且不触发部分模型钩子 | 优先使用结构体指针 |
+| 循环里逐条 `Create` 很慢 | 每次一条网络往返 | 改成 `Create(&slice)` 或 `CreateInBatches` |
+
+## 本节小结
+
+- 单条和批量插入都传指针：`Create(&u)`、`Create(&slice)`、`CreateInBatches(&slice, 100)`。
+- 有 `default` 标签时零值会被跳过，需写入零值用 `Select` 或指针字段。
+- 冲突更新/忽略用 `clause.OnConflict`；普通冲突报错配合 `TranslateError: true` 用 `errors.Is(err, gorm.ErrDuplicatedKey)`。

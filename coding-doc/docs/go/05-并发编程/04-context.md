@@ -1,208 +1,372 @@
 # 5.4 context：传递取消信号与超时
 
-`context.Context` 沿调用链传递取消信号和截止时间，供下游及时中止阻塞工作。典型用途：goroutine 退出、带超时的网络/数据库调用、请求范围的数据传递。
+> 一句话：学会用 `context` 沿调用链传递取消信号、超时和请求级数据，让 goroutine 能按需及时退出。
 
-## 任务无法被外部中断
+## 知识点 1：根 context：Background 与 TODO
 
-没有 context 时，只有任务自身能决定何时停止，调用方无法取消一个长时间循环或等待中的任务：
+创建带取消或超时功能的 context 前，需要一个起点（根 context），两者都是空且永不取消的：
 
-```go
-func worker() {
-    for i := 0; ; i++ {
-        fmt.Println("工作中，第", i+1, "次")
-        time.Sleep(100 * time.Millisecond)
-        if i >= 9 {
-            return
-        }
-    }
-}
-```
-
-（这段只有任务函数、没有 `main`，不能单独运行；完整可运行版本见「监听取消」一节。）
-
-## Context 接口
-
-| 方法 | 说明 |
-| --- | --- |
-| `Done()` | 返回 channel；上下文被取消时该 channel 关闭，监听它即监听取消 |
-| `Err()` | 未取消时为 `nil`；取消后为 `context canceled`（手动取消）或 `context deadline exceeded`（超时） |
-| `Deadline()` | 截止时间，无截止时第二个返回值 `ok=false` |
-| `Value(key)` | 取请求范围数据，见「Value 与 HTTP 请求」 |
-
-## 创建 context
-
-创建句式统一返回两个值：`ctx` 向下传递，`cancel` 留在创建方调用。三种方式各写各的，不要在同一作用域连写三次 `ctx, cancel :=`（同名变量重复声明会编译报错）：
-
-```go
-// 手动取消
-ctx, cancel := context.WithCancel(context.Background())
-```
-
-```go
-// 超时自动取消
-ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-```
-
-```go
-// 按截止时刻取消，语义同 WithTimeout，只是传入 time.Time 而非时长
-ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(2*time.Second))
-```
-
-父 context 取消或超时后，子 context 同步取消，`Err()` 继承父级原因：
+- `context.Background()`：用于程序入口（`main`）、请求处理起点或测试
+- `context.TODO()`：暂时还没想好该传哪个 context 时的占位符
 
 ```go
 package main
 
 import (
-    "context"
-    "fmt"
-    "time"
+	"context"
+	"fmt"
 )
 
 func main() {
-    parent, pcancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-    defer pcancel()
-    child, ccancel := context.WithCancel(parent)
-    defer ccancel()
+	bg := context.Background()
+	todo := context.TODO()
 
-    time.Sleep(250 * time.Millisecond)
-    fmt.Println("parent:", parent.Err())   // context deadline exceeded
-    fmt.Println("child:", child.Err())     // context deadline exceeded（随父级超时）
-
-    ctx, cancel := context.WithCancel(context.Background())
-    cancel()
-    fmt.Println("manual:", ctx.Err())      // context canceled（手动取消）
+	_, bgHasDeadline := bg.Deadline()
+	_, todoHasDeadline := todo.Deadline()
+	fmt.Println("Background:", bg.Err(), bgHasDeadline)
+	fmt.Println("TODO:", todo.Err(), todoHasDeadline)
 }
 ```
 
-输出：
+运行结果：
+
+```text
+Background: <nil> false
+TODO: <nil> false
+```
+
+## 知识点 2：WithCancel 手动取消
+
+`context.WithCancel(parent)` 返回一个可取消的子 `ctx` 和对应的 `cancel` 函数。工作 goroutine 用 `select` 同时监听 `<-ctx.Done()` 和业务通道；调用 `cancel()` 后 `ctx.Done()` 会关闭，`ctx.Err()` 变为 `context.Canceled`。
+
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+)
+
+func worker(ctx context.Context, jobs <-chan string, ack chan<- struct{}, wg *sync.WaitGroup) {
+	defer wg.Done()
+	for {
+		select {
+		case <-ctx.Done():
+			fmt.Println("收到取消信号：", ctx.Err(), "是 Canceled:", errors.Is(ctx.Err(), context.Canceled))
+			return
+		case job := <-jobs:
+			fmt.Println("处理任务：", job)
+			ack <- struct{}{}
+		}
+	}
+}
+
+func main() {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	jobs := make(chan string)
+	ack := make(chan struct{})
+	var wg sync.WaitGroup
+
+	wg.Add(1)
+	go worker(ctx, jobs, ack, &wg)
+
+	for _, job := range []string{"写代码", "跑测试"} {
+		jobs <- job
+		<-ack // 等任务处理完再发下一个，确保输出顺序固定
+	}
+
+	cancel() // 手动取消
+	wg.Wait()
+}
+```
+
+运行结果：
+
+```text
+处理任务： 写代码
+处理任务： 跑测试
+收到取消信号： context canceled 是 Canceled: true
+```
+
+## 知识点 3：WithTimeout 与 WithDeadline
+
+- `context.WithTimeout(parent, d)`：经过时长 `d` 后自动取消
+- `context.WithDeadline(parent, t)`：到达指定时刻 `t` 后自动取消
+
+超时后，`ctx.Err()` 等于 `context.DeadlineExceeded`（可用 `errors.Is` 判断，详见 4.3）。
+
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+func slowTask(ctx context.Context) error {
+	select {
+	case <-time.After(200 * time.Millisecond): // 模拟耗时操作
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	err := slowTask(ctx)
+	fmt.Println("err:", err)
+	fmt.Println("是 DeadlineExceeded:", errors.Is(err, context.DeadlineExceeded))
+}
+```
+
+运行结果：
+
+```text
+err: context deadline exceeded
+是 DeadlineExceeded: true
+```
+
+`WithDeadline` 用法相同，只是传 `time.Time` 而非 `time.Duration`：
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+func main() {
+	deadline := time.Now().Add(50 * time.Millisecond)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+
+	_, ok := ctx.Deadline()
+	<-ctx.Done() // 等待到达截止时间
+	fmt.Println("有截止时间:", ok, "原因:", ctx.Err())
+}
+```
+
+运行结果：
+
+```text
+有截止时间: true 原因: context deadline exceeded
+```
+
+## 知识点 4：父子级联取消
+
+父 `ctx` 取消或超时，由它派生出的所有子 `ctx` 都会跟着取消，并继承父级的 `Err()`：
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+func main() {
+	parent, cancelParent := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancelParent()
+
+	child, cancelChild := context.WithCancel(parent)
+	defer cancelChild()
+
+	<-child.Done() // 父级超时，子级也会一起取消
+	fmt.Println("parent:", parent.Err())
+	fmt.Println("child:", child.Err())
+}
+```
+
+运行结果：
 
 ```text
 parent: context deadline exceeded
 child: context deadline exceeded
-manual: context canceled
 ```
 
-## 监听取消
+## 知识点 5：WithValue 传递请求级数据
 
-工作函数用 `select` 同时等待任务和 `ctx.Done()`，取消到达即退出：
+`context.WithValue(parent, key, val)` 只用于传递请求范围的横切信息（如 trace ID、请求 ID），**不要用来传业务参数**（业务参数应老老实实写在函数参数里）。
+
+key 必须用**自定义的未导出类型**，防止不同包都用 `"traceID"` 这类普通字符串造成冲突：
 
 ```go
 package main
 
 import (
-    "context"
-    "fmt"
-    "sync"
-    "time"
+	"context"
+	"fmt"
 )
 
-func worker(ctx context.Context, jobs <-chan string, wg *sync.WaitGroup) {
-    defer wg.Done()
-    for {
-        select {
-        case <-ctx.Done():
-            fmt.Println("收到取消信号，停止工作:", ctx.Err())
-            return
-        case job := <-jobs:
-            fmt.Println("处理任务:", job)
-        }
-    }
+type ctxKey string // 自定义未导出类型，避免和其他包的 key 冲突
+
+const traceIDKey ctxKey = "traceID"
+
+func printTrace(ctx context.Context) {
+	if id, ok := ctx.Value(traceIDKey).(string); ok {
+		fmt.Println("traceID:", id)
+	}
+	// 普通字符串 "traceID" 不会命中自定义类型 ctxKey("traceID")
+	fmt.Println("用普通 string 取值:", ctx.Value("traceID"))
 }
 
 func main() {
-    ctx, cancel := context.WithCancel(context.Background())
-    defer cancel()
-
-    jobs := make(chan string, 3)
-    jobs <- "洗衣服"
-    jobs <- "写代码"
-    jobs <- "吃饭"
-
-    var wg sync.WaitGroup
-    wg.Add(1)
-    go worker(ctx, jobs, &wg)
-
-    time.Sleep(100 * time.Millisecond)   // 3 个任务先处理完
-    cancel()
-    wg.Wait()
+	ctx := context.WithValue(context.Background(), traceIDKey, "req-1001")
+	printTrace(ctx)
 }
 ```
 
-输出：
+运行结果：
 
 ```text
-处理任务: 洗衣服
-处理任务: 写代码
-处理任务: 吃饭
-收到取消信号，停止工作: context canceled
+traceID: req-1001
+用普通 string 取值: <nil>
 ```
 
-循环内反复创建 `time.After` 会不断产生计时器；需要取消/超时的循环场景用 context，单次等待可以用 5.2 的 `time.After` 写超时分支。
+## 知识点 6：使用惯例
 
-## defer cancel()
+- `ctx` 作为函数**第一个参数**，统一命名为 `ctx`（例如 `func FindUser(ctx context.Context, id int64)`）
+- **不要把 `ctx` 存进结构体字段**：它属于单次请求或任务，应沿调用链显式传递
+- 创建 `WithCancel` / `WithTimeout` / `WithDeadline` 后**立刻写 `defer cancel()`**，释放计时器和内部引用
+- 在 goroutine 循环里用 `select` 监听 `<-ctx.Done()`，并检查 `ctx.Err()` 区分 `context.Canceled` 与 `context.DeadlineExceeded`
+- Web 服务里请求自带 context（标准库 `r.Context()`，Gin 为 `c.Request.Context()`），客户端断开时自动取消；详见 [Gin 配置读取与程序退出处理](../../gin/04-中间件与配置/03-配置读取与程序退出处理.md)
 
-`WithCancel`/`WithTimeout` 创建后应立即 `defer cancel()`：它释放 context 占用的资源（超时场景为计时器）；手动取消场景下，漏调 `cancel()` 会让下游永远收不到信号。`go vet` 的 lostcancel 检查会报告未调用的 cancel。
+## 常见错误
 
-## 传递规则
-
-1. 函数签名第一个参数写 `ctx context.Context`，沿调用链传递：
+**1. 传入 `nil` 当作 `ctx`**
 
 ```go
-func FindUser(ctx context.Context, id int64) (*User, error) {
-    // 调用数据库或外部接口时继续传入 ctx
+package main
+
+import "context"
+
+func wait(ctx context.Context) {
+	<-ctx.Done()
+}
+
+func main() {
+	wait(nil) // 错误：不要传 nil
 }
 ```
 
-2. 不把 ctx 存入结构体字段：ctx 属于一次任务/请求，存入长生命周期对象容易把已取消的 ctx 传给他人。
-3. 不传 `nil`：无 ctx 时传 `context.Background()`，否则下游调用 `Done()` 会 panic。
+```text
+panic: runtime error: invalid memory address or nil pointer dereference
+```
 
-支持 context 的库（数据库驱动、HTTP 客户端）收到取消后以 ctx 相关错误及时返回，不再阻塞等待。
+✅ 暂无现成 context 时传 `context.Background()` 或 `context.TODO()`。
 
-## Value 与 HTTP 请求
-
-`Value(key)` 用于传递请求级横切数据（如当前用户、请求 ID），不适合传业务参数——业务数据走函数参数或结构体字段，否则签名无法反映依赖。
-
-HTTP 请求本身自带 context：客户端断开时 `r.Context()` 自动取消。标准库 handler 中的用法：
+**2. 忘记调用 `cancel()`**
 
 ```go
 package main
 
 import (
-    "fmt"
-    "net/http"
+	"context"
+	"fmt"
 )
 
-func handler(w http.ResponseWriter, r *http.Request) {
-    ctx := r.Context()
-    fmt.Println("context 的 Err:", ctx.Err())   // 正常时为 nil
-    fmt.Fprintln(w, "hello")
-}
-
 func main() {
-    http.HandleFunc("/", handler)
-    fmt.Println("服务启动：http://localhost:8080")
-    http.ListenAndServe(":8080", nil)
+	ctx, _ := context.WithCancel(context.Background()) // 丢弃了 cancel
+	fmt.Println(ctx.Err())
 }
 ```
 
-Gin 中对应 `c.Request.Context()`，用法相同，见 [Gin 优雅停机](../../gin/04-中间件与配置/03-配置读取与程序退出处理.md)。
+`go vet` 会直接报警：
 
-## 速查
+```text
+the cancel function returned by context.WithCancel should be called, not discarded, to avoid a context leak
+```
 
-| 写法 | 说明 |
-| --- | --- |
-| `context.Background()` | 顶层起点，本身不可取消 |
-| `ctx, cancel := context.WithCancel(parent)` | 手动取消的子 context，须 `defer cancel()` |
-| `ctx, cancel := context.WithTimeout(parent, d)` | `d` 后自动取消 |
-| `<-ctx.Done()` | 等待取消信号 |
-| `ctx.Err()` | `nil` / `context canceled` / `context deadline exceeded` |
+✅ 创建后紧跟 `defer cancel()`。
 
-## 注意事项
+**3. 取消后继续复用同一个 `ctx`**
 
-| 现象 | 原因 | 处理 |
-| --- | --- | --- |
-| 下游 goroutine 不退出 | 未监听 `ctx.Done()`，或 `cancel` 被丢弃 | 循环中加 `select` 监听；创建后立即 `defer cancel()` |
-| 取消后用同一 ctx 发新请求持续失败 | ctx 取消后不可复用 | 新任务重新创建 ctx |
-| 调用 `Done()` 时 panic | 传入 `nil` ctx | 传 `context.Background()` |
-| 业务数据全塞 `Value`，签名看不出依赖 | 滥用 `Value` | 业务数据走参数/字段 |
+`ctx` 一旦取消或超时就无法恢复，`ctx.Done()` 会一直保持关闭状态，后续请求都会立刻失败。✅ 每次新任务或重试都要重新创建 `ctx`。
+
+## 小结
+
+- 顶层起点用 `context.Background()`，占位用 `context.TODO()`，绝不传 `nil`
+- `WithCancel` 手动取消，`WithTimeout`/`WithDeadline` 超时取消，父取消会级联取消子
+- `ctx` 作第一个参数、不存进结构体，创建后立刻 `defer cancel()`
+- goroutine 里用 `select` 监听 `<-ctx.Done()`，用 `errors.Is` 检查 `context.Canceled` 或 `context.DeadlineExceeded`
+- `WithValue` 只传请求级数据，且用自定义未导出类型作 key
+
+## 练习
+
+1. 写一个 `fetch(ctx context.Context) error` 函数模拟 150ms 耗时；在 `main` 中用 50ms 的 `WithTimeout` 调用它，超时时打印 `"失败： context deadline exceeded"`。
+2. 定义自定义 key 类型 `type reqKey string`，用 `WithValue` 存入 `userID` 为 `42`，在 `handle(ctx context.Context)` 中取出并打印 `"当前用户： 42"`。
+
+<details>
+<summary>参考答案</summary>
+
+练习 1：
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+func fetch(ctx context.Context) error {
+	select {
+	case <-time.After(150 * time.Millisecond):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	if err := fetch(ctx); err != nil {
+		fmt.Println("失败：", err)
+		return
+	}
+	fmt.Println("成功")
+}
+```
+
+练习 2：
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+)
+
+type reqKey string
+
+const userIDKey reqKey = "userID"
+
+func handle(ctx context.Context) {
+	if uid, ok := ctx.Value(userIDKey).(int); ok {
+		fmt.Println("当前用户：", uid)
+	}
+}
+
+func main() {
+	ctx := context.WithValue(context.Background(), userIDKey, 42)
+	handle(ctx)
+}
+```
+
+</details>

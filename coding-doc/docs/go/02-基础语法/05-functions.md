@@ -1,300 +1,554 @@
 # 2.5 函数
 
-函数是把一段逻辑打包起名、可重复调用的代码块；Go 的函数支持多返回值和 `defer`，是错误处理模式的基础。
+> 把一段逻辑封装成可复用的函数，掌握多返回值、可变参数、闭包、`defer` 以及 `init`/`main` 的执行时机。
 
-## 函数定义
+## 函数定义与简写
+
+格式为 `func 函数名(参数 类型) 返回值类型`。连续多个参数类型相同时可以合并简写（如 `a, b int`）；无参数时括号留空，无返回值时省略返回值类型。
 
 ```go
 package main
 
 import "fmt"
 
-// 计算两数之和
-func add(a int, b int) int {
-    return a + b
+// 参数类型相同时可以合并简写：a, b int
+func add(a, b int) int {
+	return a + b
+}
+
+// 无返回值时省略返回值类型
+func sayHello(name string) {
+	fmt.Println("你好，", name)
+}
+
+// 无参数时括号留空
+func sayHi() {
+	fmt.Println("嗨")
 }
 
 func main() {
-    result := add(3, 5)
-    fmt.Println(result)   // 8
+	fmt.Println(add(3, 5))
+	sayHello("小明")
+	sayHi()
 }
 ```
 
-定义格式为 `func 函数名(参数 类型) 返回值类型`：`func` 是关键字，参数写成"名字 类型"，返回值类型写在括号后，没有返回值就不写。
+运行结果：
 
-常见变体：
-
-| 写法 | 含义 |
-|------|------|
-| `func add(a, b int) int` | 连续参数同类型，类型只写一次 |
-| `func sayHello(name string)` | 无返回值，返回值类型空着 |
-| `func sayHi()` | 无参数 |
-
-```go
-func add(a, b int) int {
-    return a + b
-}
-
-func sayHello(name string) {
-    fmt.Println("你好，", name)
-}
-
-func sayHi() {
-    fmt.Println("嗨")
-}
+```text
+8
+你好， 小明
+嗨
 ```
 
-有返回值类型的函数**必须保证每条路径都 return**，否则编译报错 `missing return`：
+## 多返回值与错误处理预告
+
+函数可以返回多个值，返回值类型列表要用括号包起来。调用时必须全部接收，不需要的值用 `_`（空白标识符）忽略。
+
+按 Go 惯例，可能失败的函数把 `error` 放在最后一个返回值：失败时返回“结果零值 + 错误”，成功时返回“结果 + `nil`”；调用方用 `if err != nil` 提前处理（详见 [4.3 错误处理](../04-方法与接口/03-error-handling.md)）。
 
 ```go
-// 编译错误演示
-func grade(score int) string {
-    if score >= 60 {
-        return "及格"
-    }
-    // missing return —— score < 60 时没有返回值
-}
-```
+package main
 
-## 多返回值
+import "fmt"
 
-返回值有两个及以上时，类型要**加括号**：
-
-```go
 // 同时返回商和余数
 func divide(a, b int) (int, int) {
-    return a / b, a % b
+	return a / b, a % b
+}
+
+// 可能失败的函数，按惯例把 error 放在最后一个返回值
+func safeDivide(a, b float64) (float64, error) {
+	if b == 0 {
+		return 0, fmt.Errorf("除数不能为零")
+	}
+	return a / b, nil
 }
 
 func main() {
-    quotient, remainder := divide(17, 5)
-    fmt.Println(quotient, remainder)   // 3 2
+	q, r := divide(17, 5)
+	fmt.Println("商:", q, "余数:", r)
+
+	// 用 _ 忽略不需要的返回值
+	onlyQ, _ := divide(17, 5)
+	fmt.Println("只要商:", onlyQ)
+
+	// 常见模板：value, err 与 if err != nil
+	res, err := safeDivide(10, 0)
+	if err != nil {
+		fmt.Println("出错了:", err)
+		return
+	}
+	fmt.Println("结果:", res)
 }
 ```
 
-调用侧必须用多变量接收（正是 2.1 的多重赋值）：
+运行结果：
 
-| 接收写法 | 说明 |
-|---------|------|
-| `q, r := divide(17, 5)` | 全部接收 |
-| `q, _ := divide(17, 5)` | 用 `_` 扔掉不要的 |
-| `q := divide(17, 5)` | `assignment mismatch: 1 variable but divide returns 2 values` |
-
-## 错误处理模式：(结果, error)
-
-Go 的惯例：**函数可能失败时，最后一个返回值放 error**。
-
-```go
-func divide(a, b float64) (float64, error) {
-    if b == 0 {
-        return 0, fmt.Errorf("除数不能为零")   // 出错：结果给零值，错误说明白
-    }
-    return a / b, nil                         // 成功：nil 表示"没有错误"
-}
-
-func main() {
-    result, err := divide(10, 0)
-    if err != nil {
-        fmt.Println("出错了：", err)
-        return
-    }
-    fmt.Println("结果：", result)
-}
+```text
+商: 3 余数: 2
+只要商: 3
+出错了: 除数不能为零
 ```
 
-输出：`出错了： 除数不能为零`。
+## 命名返回值与裸 `return`
 
-通用形状是：出错时返回"结果零值 + 说明清楚的新错误"，成功时返回"结果 + nil"；调用方一次接住结果和错误，`if err != nil` 就提前返回。
-
-2.2 的 `strconv.Atoi("456")` 返回两个值，就是这个设计。`if err != nil` 是 Go 代码里出现频率最高的模板，第四章专门深挖，现阶段按此模板使用。
-
-## 命名返回值（了解即可）
-
-返回值可以起名字，函数内直接当变量用，`return` 可以裸写：
-
-```go
-func divide(a, b int) (q, r int) {
-    q = a / b
-    r = a % b
-    return          // 自动返回 q 和 r
-}
-```
-
-短函数里偶尔见到。建议使用普通返回值，`return` 后面写清楚返回什么，更直观。
-
-## 可变参数
-
-参数个数不定的函数，用 `...` 声明。函数内这个参数是一个切片：
-
-```go
-func sum(nums ...int) int {
-    total := 0
-    for _, n := range nums {   // nums 在函数内就是一个切片
-        total += n
-    }
-    return total
-}
-
-func main() {
-    fmt.Println(sum(1, 2))          // 3
-    fmt.Println(sum(1, 2, 3, 4))    // 10
-
-    s := []int{1, 2, 3}
-    fmt.Println(sum(s...))          // 6 —— 切片加 ... 展开传入
-}
-```
-
-`fmt.Println("a", 1, true)` 能接收任意个参数，就是可变参数；已有切片传入时加 `...` 展开（`f(s...)`）。
-
-## Go 没有函数重载和默认参数
-
-| 其他语言有 | Go 的情况 |
-|-----------|----------|
-| 函数重载（同名不同参数） | 同一个包里函数名不能重复，`add` 之外只能另起名如 `addFloat` |
-| 默认参数 `f(x int = 10)` | 没有，要么多写一个函数，要么调用方传全参数 |
-
-目的是让"这个调用到底执行了哪个函数"毫无悬念。
-
-## 函数是一等公民
-
-函数和普通值一样：能赋给变量、能当参数传、能当返回值。
+返回值也可以起名，函数里直接给它们赋值，结尾只写一个 `return`（称为裸 `return`）就会自动返回这些变量的当前值。
 
 ```go
 package main
 
 import "fmt"
 
-// 函数当参数：对切片每个元素做某种加工
-func apply(nums []int, f func(int) int) []int {
-    result := []int{}
-    for _, n := range nums {
-        result = append(result, f(n))
-    }
-    return result
+// 命名返回值 q、r，函数内可直接赋值
+func divide(a, b int) (q, r int) {
+	q = a / b
+	r = a % b
+	return // 裸 return，自动返回 q 和 r
 }
 
 func main() {
-    // 赋值给变量（func 后没有名字 = 匿名函数）
-    double := func(x int) int {
-        return x * 2
-    }
-    fmt.Println(double(5))                      // 10
-    fmt.Println(apply([]int{1, 2, 3}, double))  // [2 4 6]
+	q, r := divide(17, 5)
+	fmt.Println(q, r)
 }
 ```
 
-入门阶段能看懂即可，第五章并发编程里匿名函数会大量出场。
-
-## defer：延迟到函数返回前执行
-
-`defer` 后面的调用现在只登记、不执行，函数即将返回时才执行：
-
-```go
-func main() {
-    defer fmt.Println("我最后执行")
-    fmt.Println("我先执行")
-}
-```
-
-输出：
+运行结果：
 
 ```text
-我先执行
-我最后执行
+3 2
 ```
 
-**规则 1：多个 defer 后进先出**：
+:::tip
+裸 `return` 只适合极短的函数。函数较长或内层块用 `:=` 不小心声明了同名变量（遮蔽）时，很难一眼看出到底返回了什么，日常推荐显式写 `return q, r`。
+:::
+
+## 可变参数与切片展开
+
+在最后一个参数的类型前加 `...`，函数就能接收任意个该类型的参数，在函数内它就是一个切片。想把已有切片传进去时，在切片名后加 `...` 展开。
 
 ```go
+package main
+
+import "fmt"
+
+// nums 在函数内就是一个 []int 切片
+func sum(nums ...int) int {
+	total := 0
+	for _, n := range nums {
+		total += n
+	}
+	return total
+}
+
 func main() {
-    defer fmt.Println(1)   // 第 1 个登记 —— 最后执行
-    defer fmt.Println(2)   // 第 2 个登记
-    defer fmt.Println(3)   // 第 3 个登记 —— 最先执行
+	fmt.Println(sum())           // 0 个参数也可以
+	fmt.Println(sum(1, 2, 3, 4)) // 直接传多个参数
+
+	s := []int{10, 20, 30}
+	fmt.Println(sum(s...)) // 用 ... 展开已有切片传入
 }
 ```
 
-输出：
+运行结果：
 
 ```text
-3
-2
+0
+10
+60
+```
+
+## 函数作为一等公民
+
+在 Go 里函数也是普通的值：可以赋给变量、当作参数传给其他函数，也可以作为返回值返回。
+
+```go
+package main
+
+import "fmt"
+
+func add(a, b int) int { return a + b }
+func mul(a, b int) int { return a * b }
+
+// 函数作为参数
+func compute(a, b int, op func(int, int) int) int {
+	return op(a, b)
+}
+
+// 函数作为返回值
+func chooseOp(kind string) func(int, int) int {
+	if kind == "mul" {
+		return mul
+	}
+	return add
+}
+
+func main() {
+	// 函数赋给变量
+	fn := add
+	fmt.Println(fn(2, 3))
+
+	fmt.Println(compute(2, 3, mul))
+	fmt.Println(chooseOp("mul")(4, 5))
+}
+```
+
+运行结果：
+
+```text
+5
+6
+20
+```
+
+## 匿名函数
+
+没有名字的函数叫匿名函数，常用于赋给局部变量、作为回调传参，或者定义完立刻加 `()` 调用（第五章并发编程里会大量用到）。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	// 赋给变量
+	double := func(x int) int {
+		return x * 2
+	}
+	fmt.Println(double(6))
+
+	// 定义后直接加 () 调用
+	result := func(a, b int) int {
+		return a + b
+	}(10, 20)
+	fmt.Println(result)
+}
+```
+
+运行结果：
+
+```text
+12
+30
+```
+
+## 闭包
+
+匿名函数引用了外部函数的局部变量，并把这份变量“记住”带走，就形成了**闭包**（closure）。每次调用外层函数都会生成一份独立的变量状态。
+
+```go
+package main
+
+import "fmt"
+
+// 每次调用 makeCounter，都会创建一个独立的 count 变量
+func makeCounter() func() int {
+	count := 0
+	return func() int {
+		count++
+		return count
+	}
+}
+
+func main() {
+	c1 := makeCounter()
+	c2 := makeCounter()
+
+	fmt.Println(c1(), c1()) // c1 记住自己的 count
+	fmt.Println(c2())       // c2 有另一份独立的 count
+}
+```
+
+运行结果：
+
+```text
+1 2
 1
 ```
 
-**规则 2：defer 的参数在声明那一刻就求值定格**：
+## `defer`：延迟执行与求值时机
+
+`defer` 把后面的函数调用登记起来，等到**当前函数返回前**再执行。常用于打开资源后紧跟一行释放（如 `defer f.Close()`），无论中途从哪条路径 `return` 都不会漏掉收尾。
+
+先看规则 1：**多个 `defer` 后进先出**（像叠盘子，后登记的先执行）。
 
 ```go
+package main
+
+import "fmt"
+
 func main() {
-    x := 1
-    defer fmt.Println("defer 看到的 x =", x)   // 此刻 x=1 被记下
-    x = 100
-    fmt.Println("现在 x =", x)
+	defer fmt.Println("第 1 个 defer（最后执行）")
+	defer fmt.Println("第 2 个 defer")
+	defer fmt.Println("第 3 个 defer（最先执行）")
+	fmt.Println("正文执行")
+}
+```
+
+运行结果：
+
+```text
+正文执行
+第 3 个 defer（最先执行）
+第 2 个 defer
+第 1 个 defer（最后执行）
+```
+
+再看规则 2：**`defer` 语句的参数在登记那一刻就立即求值定格**，不会等到函数返回时再取。如果想读取返回前的最新值，可以用匿名函数包裹起来。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	x := 1
+	// 参数 x 在 defer 语句执行时就已求值定格为 1
+	defer fmt.Println("直接传参:", x)
+
+	// 匿名函数在返回前才执行，读取到的是 x 的最新值
+	defer func() {
+		fmt.Println("闭包读取:", x)
+	}()
+
+	x = 100
+	fmt.Println("修改后的 x:", x)
+}
+```
+
+运行结果：
+
+```text
+修改后的 x: 100
+闭包读取: 100
+直接传参: 1
+```
+
+:::warning
+`os.Exit` 或 `log.Fatal` 会直接终止进程，不会执行任何已登记的 `defer`。
+:::
+
+## `init` 与 `main` 函数
+
+这两个函数由 Go 运行时自动调用，**都不能带参数、不能有返回值，也不能手动调用**：
+
+- `main`：仅在 `main` 包中生效，是程序的入口。
+- `init`：用于包级初始化，在 `main` 之前自动执行；同一个文件里可以写多个 `init`，按出现顺序依次执行。
+
+```go
+package main
+
+import "fmt"
+
+func init() {
+	fmt.Println("init 1 执行")
+}
+
+func init() {
+	fmt.Println("init 2 执行")
+}
+
+func main() {
+	fmt.Println("main 执行")
+}
+```
+
+运行结果：
+
+```text
+init 1 执行
+init 2 执行
+main 执行
+```
+
+## 常见错误
+
+1. **有返回值的函数漏写某条路径的 `return`**
+
+```go
+// ❌ 错误写法
+func grade(score int) string {
+	if score >= 60 {
+		return "及格"
+	}
+}
+```
+
+编译报错：
+
+```text
+missing return
+```
+
+```go
+// ✅ 正确写法：每条路径都有返回值
+func grade(score int) string {
+	if score >= 60 {
+		return "及格"
+	}
+	return "不及格"
+}
+```
+
+2. **多返回值只用一个变量接收**
+
+```go
+// ❌ 错误写法：divide 返回 2 个值
+q := divide(17, 5)
+```
+
+编译报错：
+
+```text
+assignment mismatch: 1 variable but divide returns 2 values
+```
+
+```go
+// ✅ 正确写法：全部接收，不要的用 _ 忽略
+q, _ := divide(17, 5)
+```
+
+3. **同名函数想做重载**（Go 也不支持默认参数）
+
+```go
+// ❌ 错误写法
+func add(a, b int) int { return a + b }
+func add(a, b float64) float64 { return a + b }
+```
+
+编译报错：
+
+```text
+add redeclared in this block
+	other declaration of add
+```
+
+```go
+// ✅ 正确写法：换一个函数名
+func addInt(a, b int) int { return a + b }
+func addFloat(a, b float64) float64 { return a + b }
+```
+
+4. **内层块用 `:=` 意外遮蔽外层变量**（不报错，但外层值没变）
+
+```go
+// ❌ 错误写法
+count := 0
+if true {
+	count := 10 // 新建了内层变量，遮蔽了外层 count
+	count++
+}
+fmt.Println(count) // 输出 0，不是 11
+```
+
+```go
+// ✅ 正确写法：修改外层变量用 =
+count := 0
+if true {
+	count = 10
+	count++
+}
+fmt.Println(count) // 输出 11
+```
+
+## 小结
+
+- `func 名(参数 类型) 返回值类型`，同类型参数可简写，有返回值时每条路径都必须 `return`。
+- 多返回值要全部接收，不需要的用 `_` 忽略；可能失败的函数按 `(value, error)` 返回并用 `if err != nil` 判断。
+- 命名返回值配合裸 `return` 只适合极短函数；可变参数用 `...T` 放在最后，传切片时用 `s...` 展开。
+- 函数是一等公民，支持匿名函数和闭包；Go 没有函数重载和默认参数。
+- `defer` 在函数返回前按**后进先出**执行，且参数在 `defer` 语句处**立即求值**。
+- `init` 在 `main` 之前自动执行，可写多个，二者都无参数无返回值。
+
+## 练习
+
+1. 编写函数 `minMax(nums ...int) (int, int, bool)`，返回可变参数中的最小值、最大值和是否有效（没传参数时返回 `0, 0, false`）。
+2. 编写闭包工厂 `makeMultiplier(factor int) func(int) int`，分别生成“乘 2”和“乘 10”的函数并打印传入 `5` 的结果。
+3. 先在脑中写出下面代码的输出，再运行验证：`n := 1; defer fmt.Println("A:", n); n = 2; defer fmt.Println("B:", n); fmt.Println("C:", n)`。
+
+<details>
+<summary>查看参考答案</summary>
+
+练习 1：
+
+```go
+package main
+
+import "fmt"
+
+func minMax(nums ...int) (int, int, bool) {
+	if len(nums) == 0 {
+		return 0, 0, false
+	}
+	lo, hi := nums[0], nums[0]
+	for _, n := range nums[1:] {
+		if n < lo {
+			lo = n
+		}
+		if n > hi {
+			hi = n
+		}
+	}
+	return lo, hi, true
+}
+
+func main() {
+	fmt.Println(minMax(3, 9, -2, 7))
+	fmt.Println(minMax())
 }
 ```
 
 输出：
 
 ```text
-现在 x = 100
-defer 看到的 x = 1
+-2 9 true
+0 0 false
 ```
 
-defer 推迟的是**执行**，不推迟**参数求值**。这是常见的面试考点，也是实际 bug 来源。
-
-### defer 的用途
-
-打开的文件要关、加的锁要解、连接要断。收尾动作写在函数结尾的话，**中途任何一个 return 都会跳过它们**；defer 把"打开"和"关闭"写在相邻两行，之后无论函数从哪条路 return，收尾都保证执行：
+练习 2：
 
 ```go
-// 需要 import "os"
-func readFile() error {
-    f, err := os.Open("data.txt")
-    if err != nil {
-        return err
-    }
-    defer f.Close()   // 打开成功后立刻 defer，永不忘关
+package main
 
-    // 中间随便怎么 return，文件都会被关掉
-    return nil
+import "fmt"
+
+func makeMultiplier(factor int) func(int) int {
+	return func(n int) int {
+		return n * factor
+	}
+}
+
+func main() {
+	times2 := makeMultiplier(2)
+	times10 := makeMultiplier(10)
+	fmt.Println(times2(5), times10(5))
 }
 ```
 
-例外：`os.Exit`、`log.Fatal` 这类直接终止进程的调用不会跑任何 defer，它们后面不要指望清理代码能执行。
+输出：`10 50`
 
-**"拿到资源，下一行就 defer 释放"**——Go 的推荐习惯。
-
-## 作用域与变量遮蔽
-
-- 函数内的变量只活在函数内；`{}` 块内的只活在块内
-- 内层能读外层变量；**同名时内层遮蔽外层**——小心在 if/for 里用 `:=` 意外新建了同名变量：
+练习 3：
 
 ```go
-count := 0
-if true {
-    count := 10        // := 新建了一个内层 count，外层的没动！
-    count++
+package main
+
+import "fmt"
+
+func main() {
+	n := 1
+	defer fmt.Println("A:", n)
+	n = 2
+	defer fmt.Println("B:", n)
+	fmt.Println("C:", n)
 }
-fmt.Println(count)     // 0，不是 11 —— 不报错的错
 ```
 
-想改外层变量，内层用 `=` 不要用 `:=`。
+输出：
 
-## 新手常见坑
+```text
+C: 2
+B: 2
+A: 1
+```
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `missing return` | 有返回值类型的函数存在没 return 的路径 | 每条路径都补返回值 |
-| `assignment mismatch: 1 variable but f returns 2 values` | 多返回值必须全接收 | 不要的用 `_` |
-| `xxx redeclared in this block` | 同名函数写了两个——Go 没有重载 | 换函数名 |
-| `not enough arguments in call` | Go 没有默认参数，参数一个都不能少 | 调用时传全参数 |
-| 内层改了变量外层没变 | `:=` 在内层块新建了同名变量 | 内层改用 `=` |
-| defer 打印的是旧值 | defer 参数在声明时就定格了 | 需要最新值就不要依赖 defer 参数 |
-
-## 本节小结
-
-- `func 名(参数 类型) 返回值类型`，类型统统后置；每条路径都要 return
-- **多返回值**是 Go 招牌：`(结果, error)` 模式 + `if err != nil` 模板
-- 要用返回值就必须全部接收，不要的值用 `_` 扔；没有重载、没有默认参数
-- 可变参数 `...int`，传切片时 `s...` 展开
-- **defer**：拿到资源下一行就 defer 释放；后进先出；参数声明时定格
-- 小心内层 `:=` 遮蔽外层同名变量——不报错的错
+</details>

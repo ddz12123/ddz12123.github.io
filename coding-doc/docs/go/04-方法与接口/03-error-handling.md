@@ -1,280 +1,487 @@
 # 4.3 错误处理
 
+> 一句话：理解 Go 的 `error` 返回值机制，学会创建、包装、判断错误，并知道什么时候用 `panic` 与 `recover`。
 
-2.5 的除法函数、4.1 的取款示例都已多次用到 `if err != nil`，但一直是"照着模板抄"。本节把 error 讲清楚：它是什么、怎么造、怎么传、什么时候用它的"暴躁兄弟" panic。
+## 知识点 1：`error` 是内置接口，用 `if err != nil` 早返回
 
-## 一、Go 的错误处理哲学：没有 try/catch
-
-从 Python/Java 转过来的读者会先找 try/catch。**Go 没有异常机制**，这是刻意的设计选择：
-
-> **错误就是普通的值，像处理其他返回值一样处理它。**
-
-两种世界观对比：
-
-```python
-# Python：异常可能从任何一行抛出，不看文档不知道谁会抛错
-data = load_config(path)      # 会不会抛异常？抛什么异常？签名看不出来
-```
+Go 没有 `try/catch`，错误是普通返回值（按约定放在最后一个返回值）。内置 `error` 的定义是一个单方法接口（接口见 4.2）：
 
 ```go
-// Go：会失败的函数，签名里明确写着 error
-func loadConfig(path string) (Config, error)
-//                                    ↑ 调它就必须面对失败的可能
-```
-
-代价是 `if err != nil` 写得频繁，换来的是**每一处可能出错的地方都摆在明面上**，没有隐形炸弹。Go 团队认为这笔交易划算。
-
-## 二、基本模式：if err != nil
-
-模板逐部分说明如下：
-
-```
-result, err := doSomething()
-if err != nil {
-   ↑   ↑  ↑
-   err —— Go 的约定：可能失败的函数，第二个返回值都是它，出错时才不是 nil
-       != —— 不等于。整个条件意思是「如果出错了」
-          nil —— "空"。没出错时，函数返回的 err 就是它
-    return err    ← 出错就提前退场，主流程不用再操心
+type error interface {
+	Error() string
 }
-// 走到这里 = 没出错，放心用 result
 ```
 
+惯用节奏是**调用 → 判断 `if err != nil` → 出错就提前 `return`**，这样正常逻辑永远贴在最左边。不需要返回值时可写成紧凑形式 `if err := save(data); err != nil { return err }`。
 
 ```go
 package main
 
 import (
-    "fmt"
-    "os"
+	"fmt"
+	"strconv"
+)
+
+func parseAndDouble(s string) (int, error) {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		// 出错立即返回，正常流程保持在最左侧
+		return 0, err
+	}
+	return n * 2, nil
+}
+
+func main() {
+	v, err := parseAndDouble("21")
+	if err != nil {
+		fmt.Println("解析失败:", err)
+		return
+	}
+	fmt.Println("结果:", v)
+
+	_, err = parseAndDouble("abc")
+	if err != nil {
+		fmt.Println("解析失败:", err)
+		return
+	}
+}
+```
+
+运行结果：
+
+```text
+结果: 42
+解析失败: strconv.Atoi: parsing "abc": invalid syntax
+```
+
+## 知识点 2：创建错误：`errors.New` 与 `fmt.Errorf`
+
+- `errors.New`：创建固定文本错误。常定义为包级变量（叫**哨兵错误**，约定以 `Err` 开头，如标准库的 `os.ErrNotExist`、`io.EOF`），方便调用方识别。
+- `fmt.Errorf`：创建带动态信息的错误，占位符用法与 `fmt.Printf` 相同。
+- 习惯上错误信息用**小写开头、结尾不带标点**，方便后续拼接进更长的错误链。
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+// 哨兵错误：包级变量，约定以 Err 开头
+var ErrInvalidAmount = errors.New("amount must be positive")
+
+func withdraw(balance, amount float64) (float64, error) {
+	if amount <= 0 {
+		return balance, ErrInvalidAmount
+	}
+	if amount > balance {
+		return balance, fmt.Errorf("insufficient balance: have %.2f, want %.2f", balance, amount)
+	}
+	return balance - amount, nil
+}
+
+func main() {
+	if _, err := withdraw(100, -10); err != nil {
+		fmt.Println("错误1:", err)
+	}
+	if _, err := withdraw(100, 150); err != nil {
+		fmt.Println("错误2:", err)
+	}
+	rest, err := withdraw(100, 40)
+	if err != nil {
+		fmt.Println("错误3:", err)
+		return
+	}
+	fmt.Printf("剩余: %.2f\n", rest)
+}
+```
+
+运行结果：
+
+```text
+错误1: amount must be positive
+错误2: insufficient balance: have 100.00, want 150.00
+剩余: 60.00
+```
+
+## 知识点 3：包装错误 `%w` 与 `errors.Is`
+
+向上返回错误时，用 `fmt.Errorf("上下文: %w", err)` 把原错误包进**错误链**；判断错误链中是否包含某个哨兵错误，一律用 `errors.Is`，不要用 `==`（`==` 只比最外层）。
+
+:::tip
+错误**要么处理，要么向上返回**，不要一边打印日志一边 `return err`，否则同一错误会在每层重复打印。也不要习惯性用 `_` 丢弃 `error`。
+:::
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+var ErrNotFound = errors.New("record not found")
+
+func findUser(id int) error {
+	if id <= 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func loadProfile(id int) error {
+	if err := findUser(id); err != nil {
+		// %w 把原错误包进错误链
+		return fmt.Errorf("load profile %d: %w", id, err)
+	}
+	return nil
+}
+
+func main() {
+	err := loadProfile(0)
+	fmt.Println("错误信息:", err)
+	fmt.Println("用 == 判断:", err == ErrNotFound)
+	fmt.Println("用 errors.Is 判断:", errors.Is(err, ErrNotFound))
+}
+```
+
+运行结果：
+
+```text
+错误信息: load profile 0: record not found
+用 == 判断: false
+用 errors.Is 判断: true
+```
+
+## 知识点 4：自定义错误类型与 `errors.As`
+
+需要携带字段信息（如字段名、状态码）时，定义结构体并实现 `Error() string` 方法即可。调用方用 `errors.As(err, &target)` 从错误链中提取该类型，即使外层被 `%w` 包装过也能取出。
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type ValidationError struct {
+	Field string
+	Msg   string
+}
+
+func (e *ValidationError) Error() string {
+	return fmt.Sprintf("field %s: %s", e.Field, e.Msg)
+}
+
+func checkAge(age int) error {
+	if age < 0 {
+		return &ValidationError{Field: "age", Msg: "cannot be negative"}
+	}
+	return nil
+}
+
+func register(age int) error {
+	if err := checkAge(age); err != nil {
+		return fmt.Errorf("register failed: %w", err)
+	}
+	return nil
+}
+
+func main() {
+	err := register(-3)
+	var ve *ValidationError
+	if errors.As(err, &ve) {
+		fmt.Println("字段:", ve.Field)
+		fmt.Println("原因:", ve.Msg)
+		fmt.Println("完整:", err)
+	}
+}
+```
+
+运行结果：
+
+```text
+字段: age
+原因: cannot be negative
+完整: register failed: field age: cannot be negative
+```
+
+## 知识点 5：合并多个错误：`errors.Join`（Go 1.20+）
+
+批量校验等场景需要一次返回多个错误时，用 `errors.Join` 合并；它会自动忽略 `nil`，并且合并后的错误仍支持 `errors.Is` 和 `errors.As`。
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+var (
+	ErrEmptyName = errors.New("name is empty")
+	ErrBadEmail  = errors.New("email is invalid")
 )
 
 func main() {
-    f, err := os.Open("不存在的文件.txt")
-    if err != nil {
-        fmt.Println("打开失败：", err)
-        return
-    }
-    defer f.Close()      // 成功打开后立刻安排好关闭（defer 见 2.5）
-    fmt.Println("打开成功")
+	// nil 会被自动忽略
+	err := errors.Join(ErrEmptyName, nil, ErrBadEmail)
+	fmt.Println(err)
+	fmt.Println("含 ErrEmptyName:", errors.Is(err, ErrEmptyName))
+	fmt.Println("含 ErrBadEmail:", errors.Is(err, ErrBadEmail))
 }
 ```
 
-输出：
+运行结果：
 
+```text
+name is empty
+email is invalid
+含 ErrEmptyName: true
+含 ErrBadEmail: true
 ```
-打开失败： open 不存在的文件.txt: The system cannot find the file specified.
-（后半句是 Windows 的系统文案，其他操作系统文案不同，含义一样。）
-```
 
-固定节奏一句话：**调用 → 判 err → 出错就提前 return → 主流程继续往下**。
+## 知识点 6：`panic` 与 `recover`
 
-不需要 result 的场合，用 2.4 讲过的紧凑版：
+- `panic` 会打印调用栈并退出程序，常见触发：切片下标越界、写入 `nil` map、解引用 `nil` 指针、变量整数除以 0、不带 `ok` 的类型断言失败。
+- **何时用 `error` vs `panic`**：文件不存在、输入不合法、网络超时等可预期的失败一律用 `error`；只有程序有 bug 或启动缺关键配置等无法继续的情况才用 `panic`。
+- `defer` 配合 `recover()` 可以接住正在发生的 panic 并返回其值，**必须由 `defer` 的函数直接调用**。`recover` 主要用于框架级兜底（如 Web 服务防止单个请求拖垮全局），不要把它当 `try/catch` 用。
 
 ```go
-if err := save(data); err != nil {
-    return err
-}
-```
+package main
 
-## 三、error 的真身：一个单方法接口
+import "fmt"
 
-```go
-type error interface {
-    Error() string
-}
-```
-
-**任何有 `Error() string` 方法的类型，都能当错误用。** 这解释了两件事：
-
-- 为什么 `err != nil` 能判断"有没有错"：函数直接返回 nil 时，接口才是真 nil。注意 typed nil 陷阱：一个 `*MyError` 变量为 nil 又被当 error 返回时，`err != nil` 会是 true，别把这种“装了 nil 的接口”当成无错误（详见 4.2）
-- 为什么 `fmt.Println(err)` 能打出错误信息：fmt 调用了它的 `Error()` 方法
-
-## 四、创建错误：errors.New 与 fmt.Errorf
-
-| 函数 | 用途 | 写法 |
-|------|------|------|
-| `errors.New` | 固定文本错误 | `errors.New("找不到该记录")` |
-| `fmt.Errorf` | 带动态信息的错误 | `fmt.Errorf("余额不足：余额 %.2f", balance)` |
-
-errors.New 定义固定文本错误：
-
-```go
-import "errors"
-
-var ErrNotFound = errors.New("找不到该记录")
-
-func find(id int) error {
-    if id <= 0 {
-        return ErrNotFound
-    }
-    return nil        // 没出错，返回 nil
-}
-```
-
-fmt.Errorf 携带动态信息：
-
-```go
-func withdraw(balance, amount float64) error {
-    if amount > balance {
-        return fmt.Errorf("余额不足：余额 %.2f，取款 %.2f", balance, amount)
-    }
-    return nil
-}
-```
-
-- `fmt.Errorf` 的占位符用法与 `fmt.Printf` 一致（2.2 讲过），区别是结果不打印到屏幕，而是打包成一个 error 返回
-- 包级别的预定义错误用 `Err` 开头命名（`ErrNotFound`、`ErrPermission`），标准库全是这个风格（`os.ErrNotExist`、`io.EOF`）
-- 定义成变量而不是每次现造，是为了让调用方能"认出"它——下面 `errors.Is` 靠的就是同一个变量
-
-## 五、错误的传递与包装：%w
-
-多数错误**当场处理不了**，只能往上报；但直接 `return err` 会丢上下文——错误传到顶层只剩一句 `no such file or directory`，无法定位是哪一步、读哪个文件失败。正确做法：**加上下文再上传**。
-
-```
-fmt.Errorf("读取配置文件 %s 失败: %w", path, err)
-                                  ↑
-                                  %w —— wrap，包装占位符：造一个带上下文的新错误
-                                             ↑ 原错误 err —— 被完整装进新错误，链条在这里接上
-```
-
-
-```go
-func loadConfig(path string) error {
-    data, err := os.ReadFile(path)
-    if err != nil {
-        return fmt.Errorf("读取配置文件 %s 失败: %w", path, err)
-    }
-    _ = data
-    return nil
-}
-```
-
-`%w` 把原错误完整包进新错误，形成错误链：
-
-```
-读取配置文件 app.conf 失败: open app.conf: no such file or directory
-└── 外层（你加的上下文）      └── 内层（os.ReadFile 的原错误，还"活着"）
-```
-
-链条的价值：上层能用 `errors.Is` 检查**链里**有没有某个特定错误：
-
-```go
-err := loadConfig("app.conf")
-if errors.Is(err, os.ErrNotExist) {      // 顺着链一层层比对
-    fmt.Println("配置文件不存在，使用默认配置")
-}
-```
-
-- 非 nil error 时，`%w` 和 `%v` 打印出来的文本相同（nil 时不同：`%w` 会打印 `%!w(<nil>)`），区别在暗处：`%w` 把原错误**完整包进新错误**（链不断），`%v` 只拷贝文字（链断了）
-- 用 `==` 比较包装过的错误永远是 false——`==` 比的是最外层，而外层是 `fmt.Errorf` 新造的。**判断"是不是某个错误"，一律用 `errors.Is`，不用 `==`**
-
-## 六、panic：程序崩溃
-
-error 对应"预料之中的失败"；还有一类是"程序写错了"，这时 Go 会 **panic**：打印调用栈，整个程序退出。常见的 panic：
-
-| 触发 | 出处 |
-|------|------|
-| 下标越界 `s[100]` | 3.1 |
-| 向 nil map 写入 | 3.2 的头号坑 |
-| 解引用 nil 指针 | 3.4 的第一大运行时错误 |
-| 整数除以 0（**变量**为 0 时；常量 `1/0` 是编译错误，不算 panic） | |
-| 不带 ok 的类型断言失败 | 4.2 |
-
-也可以主动触发：
-
-```go
-if dbURL == "" {
-    panic("数据库配置丢失，无法启动")    // 启动都启动不了，崩溃比带病运行好
-}
-```
-
-### 用 error 还是 panic
-
-| 情况 | 用什么 |
-|------|-------|
-| 文件不存在、网络超时、用户输入不合法……**预料之中**的失败 | error |
-| 数组越界、nil 指针、启动缺关键配置……**程序有 bug 或没法继续** | panic |
-
-**原则：能用 error 就用 error。** 新手业务代码里几乎不应该出现主动 panic——把 panic 当 throw 用是从异常语言带来的坏习惯。
-
-## 七、recover：捕获 panic（了解即可）
-
-`recover` 配合 defer 可以接住 panic。原理是 2.5 的 defer 规则：panic 发生时 defer 依然会执行。但关键条件是：`recover` 必须由 **deferred 函数直接调用**——如果 defer 里再调一个 helper 函数、由 helper 调用 `recover()`，helper 拿到的是 nil，panic 会继续往上抛、拦不住。
-
-```
-r := recover()
-     ↑
-     接住正在发生的 panic，返回 panic 携带的值
-     必须由 deferred 函数直接调用才有效（在 defer 里再绕一层 helper 函数就无效）；平时调用永远返回 nil
-```
-
-```go
-func safeCall() {
-    defer func() {
-        if r := recover(); r != nil {
-            fmt.Println("捕获到 panic：", r)
-        }
-    }()
-    panic("出大事了")
+func riskyWork() {
+	defer func() {
+		// recover 必须由 defer 的函数直接调用
+		if r := recover(); r != nil {
+			fmt.Println("捕获到 panic:", r)
+		}
+	}()
+	panic("unexpected failure")
 }
 
 func main() {
-    safeCall()
-    fmt.Println("程序还活着")    // 会执行！
+	riskyWork()
+	fmt.Println("程序继续运行")
 }
 ```
 
-- 实际用途基本只有一个：框架级兜底——Web 服务器用它保证"一个请求 panic 不拖垮整个服务"
-- recover **不是 try/catch 的替代品**，业务代码里写 recover 多半是误用
+运行结果：
 
-## 八、错误处理的好习惯
+```text
+捕获到 panic: unexpected failure
+程序继续运行
+```
 
-1. **不要用 `_` 吞错误**：`result, _ := f()` 编译器不拦（`_` 合法），但错误被静默丢弃，出问题时无迹可寻——Go 里最危险的"不报错的错"
-2. **错误信息小写开头、结尾不带标点**（官方规范）：错误会被包装进长句，`读取失败: 文件不存在` 比 `读取失败: 文件不存在。` 顺眼
-3. **要么处理，要么传递，别两个都做**：既打印又 `return err`，上层再打印，日志里同一个错误出现 N 遍
-4. **提前返回，主流程靠左**：
+## 常见错误
+
+**1. 包装错误时误用 `%v`，导致 `errors.Is` 返回 `false`**
 
 ```go
-// 推荐：错误处理完立刻 return，主逻辑永远贴着左边不缩进
-func process() error {
-    data, err := load()
-    if err != nil {
-        return fmt.Errorf("加载失败: %w", err)
-    }
-    result, err := transform(data)
-    if err != nil {
-        return fmt.Errorf("转换失败: %w", err)
-    }
-    return save(result)
+// ❌ 错误：%v 只拼接文本，断掉了错误链
+err := fmt.Errorf("query failed: %v", ErrNotFound)
+fmt.Println(errors.Is(err, ErrNotFound)) // false
+```
+
+```go
+// ✅ 正确：用 %w 保留错误链
+err := fmt.Errorf("query failed: %w", ErrNotFound)
+```
+
+**2. 返回 typed nil 指针，让 `err != nil` 变成 `true`**
+
+```go
+// ❌ 错误：接口装了 (*MyError, nil)，并不等于真 nil（详见 4.2）
+func bad() error {
+	var e *MyError = nil
+	return e
+}
+// err != nil: true
+```
+
+```go
+// ✅ 正确：没有错误时直接返回 nil
+func good() error {
+	return nil
 }
 ```
 
-## 九、常用写法速查
+**3. 在 `defer` 调用的辅助函数里调用 `recover()`，拦不住 panic**
 
-| 需求 | 写法 |
-|------|------|
-| 处理错误 | `if err != nil { return err }` |
-| 固定文本错误 | `errors.New("找不到该记录")` |
-| 带动态信息的错误 | `fmt.Errorf("余额不足：%.2f", balance)` |
-| 包装传递 | `fmt.Errorf("干什么失败: %w", err)` |
-| 判断错误 | `errors.Is(err, 目标错误)` |
-| 主动崩溃 | `panic("...")` |
-| 兜底捕获 | defer + `recover()` |
+```go
+// ❌ 错误：recover 必须由 defer 函数直接调用
+func tryRecover() {
+	if r := recover(); r != nil {
+		fmt.Println("捕获:", r)
+	}
+}
+func main() {
+	defer func() {
+		tryRecover()
+	}()
+	panic("boom")
+}
+```
 
-## 新手常见坑
+运行报错：
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| 对 nil 的 error 调 `err.Error()` 直接 panic | 出错返回路径把 err 留成了 nil，又在后面不判空地调它的方法（注意把 `err.Error` 不带括号当值用是合法的方法值，不是这里的问题） | 调 error 的方法前先判 `err != nil` |
-| `errors.Is` 一直返回 false | 包装时用了 `%v` 而不是 `%w`，链断了 | 包装错误必须用 `%w` |
-| `panic: runtime error: ...` 后程序退出 | 运行时 panic（越界/nil 等） | 看调用栈第一行定位到自己的代码行 |
-| 日志里同一错误打印 N 遍 | 每层都打印又都上传 | 只在最顶层打印一次 |
+```text
+panic: boom
+goroutine 1 [running]:
+main.main()
+```
 
-## 本节小结
+```go
+// ✅ 正确：把 recover() 直接写在 defer 的匿名函数里
+defer func() {
+	if r := recover(); r != nil {
+		fmt.Println("捕获:", r)
+	}
+}()
+```
 
-- Go 没有异常机制：**错误是普通返回值**，签名 `(T, error)` 明示可能失败，没有隐形炸弹
-- 基本模式：调用 → 判 err → 提前 return → 主流程继续；错误要么处理、要么传递，别两个都做
-- 创建错误：`errors.New`（固定文本）、`fmt.Errorf`（动态信息）；**包装用 `%w`，判断用 `errors.Is`，不用 `==`**
-- panic 留给"程序有 bug 或没法继续"；recover 只做框架级兜底，不是 try/catch 的替代品
-- 好习惯：不吞错误、错误信息小写开头不带标点、提前返回主流程靠左
+**4. 对 `nil` 错误调用 `err.Error()` 直接 panic**
+
+```go
+// ❌ 错误
+var err error
+fmt.Println(err.Error())
+```
+
+运行报错：
+
+```text
+panic: runtime error: invalid memory address or nil pointer dereference
+```
+
+```go
+// ✅ 正确：先判 err != nil 再调用 err.Error()
+if err != nil {
+	fmt.Println(err.Error())
+}
+```
+
+## 小结
+
+- `error` 是内置单方法接口 `Error() string`，Go 用返回 `(结果, error)` 代替异常机制。
+- 固定节奏：调用后立刻 `if err != nil`，出错早返回，正常逻辑靠左写；别用 `_` 吞错误。
+- 创建错误用 `errors.New`（哨兵错误以 `Err` 开头）或 `fmt.Errorf`（小写开头、无结尾标点）。
+- 包装用 `%w`、判断哨兵错误用 `errors.Is`、提取自定义错误用 `errors.As`、合并多错误用 `errors.Join`（Go 1.20+）。
+- 可预期失败一律用 `error`；`panic` 留给不可恢复的 bug，`defer` + `recover()` 只做框架级兜底。
+
+## 练习
+
+1. 定义哨兵错误 `ErrZeroDivisor`，写 `divide(a, b int) (int, error)` 与包装它的 `calc`，在 `main` 中用 `errors.Is` 判断。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+var ErrZeroDivisor = errors.New("divisor cannot be zero")
+
+func divide(a, b int) (int, error) {
+	if b == 0 {
+		return 0, ErrZeroDivisor
+	}
+	return a / b, nil
+}
+
+func calc(a, b int) (int, error) {
+	v, err := divide(a, b)
+	if err != nil {
+		return 0, fmt.Errorf("calc failed: %w", err)
+	}
+	return v, nil
+}
+
+func main() {
+	_, err := calc(10, 0)
+	fmt.Println("是否为除零错误:", errors.Is(err, ErrZeroDivisor))
+}
+```
+
+输出：`是否为除零错误: true`
+
+</details>
+
+2. 自定义结构体 `HTTPError`（含 `Code` 和 `Msg` 字段）实现 `error`，包装后用 `errors.As` 提取并打印 `Code`。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type HTTPError struct {
+	Code int
+	Msg  string
+}
+
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("http %d: %s", e.Code, e.Msg)
+}
+
+func fetch() error {
+	return fmt.Errorf("request failed: %w", &HTTPError{Code: 404, Msg: "not found"})
+}
+
+func main() {
+	err := fetch()
+	var he *HTTPError
+	if errors.As(err, &he) {
+		fmt.Println("状态码:", he.Code)
+	}
+}
+```
+
+输出：`状态码: 404`
+
+</details>
+
+3. 写一个兜底函数 `safeRun(fn func()) (err error)`，用 `defer` + `recover()` 把 `fn` 中发生的 `panic` 转成 `error` 返回。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import "fmt"
+
+func safeRun(fn func()) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("recovered panic: %v", r)
+		}
+	}()
+	fn()
+	return nil
+}
+
+func main() {
+	err := safeRun(func() {
+		panic("boom")
+	})
+	fmt.Println("err:", err)
+}
+```
+
+输出：`err: recovered panic: boom`
+
+</details>

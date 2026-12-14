@@ -1,44 +1,47 @@
 # 6.1 包与模块管理
 
+> 一句话：学会把代码拆到多个文件、多个包里，并引入第三方库。
 
-## 一、包与模块：Go 的两级组织单位
+本节只用一个小项目 `myapp`，一步步加东西。先建目录并初始化：
 
-至今我们的代码都写在一个 `main.go` 里。真实项目成千上万行，必须拆分组织。Go 有两级组织单位：
+## 知识点 1：包与模块
 
-| 概念 | 含义 |
-|------|------|
-| 包（package） | 一个目录下所有 Go 文件的集合，Go 组织代码的基本单位 |
-| 模块（module） | 一个项目，包含一个或多个包，由 `go.mod` 定义 |
+- **包（package）**：一个目录下的所有 `.go` 文件，是代码组织的基本单位。
+- **模块（module）**：一个项目，由根目录的 `go.mod` 定义，里面可以有很多包。
 
-记法：**包是文件夹里的代码，模块是整个项目**——一个项目里装着很多文件夹。
-
-## 二、package 声明：每个 Go 文件的首个声明
-
-每个 Go 文件必须先声明自己属于哪个包，`package` 子句是文件里的首个声明（前面可以有版权注释、构建标签这类内容）。拆开看：
-
-```
-package main
-        ↑
-        包名 —— 同一目录下的所有文件，必须声明同一个包名
+```bash
+mkdir myapp
+cd myapp
+go mod init myapp
 ```
 
-`main` 这个包名有特殊含义：只有 main 包能编译成可执行程序，它的 main 函数是程序入口；其他名字的包都是给别的代码用的库。
-
-同一目录下的多个文件，只要 package 声明相同就属于同一个包，互相调用**不需要 import**：
-
+```text
+go: creating new go.mod: module myapp
 ```
-myapp/
-├── go.mod          (module myapp)
-├── main.go         (package main)
-└── helper.go       (package main)
+
+生成的 `go.mod`：
+
+```text
+module myapp
+
+go 1.27.3
 ```
+
+- `module myapp`：模块名，后面 import 本项目的包时要用。
+- `go 1.27.3`：你本机的 Go 版本，你的数字可能不同。
+
+## 知识点 2：同一个包可以有多个文件
+
+同一目录下的文件必须写相同的 `package` 名；同包之间互相调用**不用 import**。
+
+`main` 是特殊包名：只有 `package main` 的包能编译成可执行程序，`func main` 是入口。
 
 ```go
-// helper.go
+// greet.go
 package main
 
 func greet(name string) string {
-    return "你好，" + name
+	return "你好，" + name
 }
 ```
 
@@ -49,253 +52,332 @@ package main
 import "fmt"
 
 func main() {
-    fmt.Println(greet("张三"))    // 同包函数直接用，无需 import
+	fmt.Println(greet("小明")) // greet 在 greet.go 里，直接用
 }
 ```
 
-> 多文件项目统一用 `go run .` 运行。`go run main.go` 只编译 main.go 一个文件，同包的 helper.go 不参与编译，报 `undefined: greet`。（把所有 .go 文件全列出来如 `go run main.go helper.go` 其实也能跑，只是文件一多容易漏文件，`go run .` 就是为了省这件事。）
-> `.` 代表当前目录，`go run .` 即编译并运行当前目录的整个包。
-
-## 三、import：要用别的包，先在这里报名字
-
-用别的包之前必须在 import 里登记。先看最简单的一条：
-
-```
-import "myapp/calc"
-        ↑     ↑
-        模块名 —— go.mod 里 module 后面写的名字
-              目录路径 —— 从模块根往下走的 calc/ 目录
-```
-
-也就是说，导入路径 = 模块名 + 目录相对路径。
-
-实际项目里 import 通常分组写，每组的来源一目了然：
-
-| 写法 | 含义 |
-|------|------|
-| `"fmt"` | 标准库 |
-| `"myapp/calc"` | 本项目的包 |
-| `"github.com/fatih/color"` | 第三方包 |
-| `myAlias "myapp/verylongname"` | 起别名，之后用 `myAlias.` 调用 |
-| `_ "github.com/lib/pq"` | 匿名导入：只执行包的初始化，不直接使用（数据库驱动常见） |
-
-> 下面这段**仅示意分组写法**：里面的导入（如 `myapp/verylongname` 目录、`github.com/lib/pq` 驱动）本节并未真正创建或下载，整段粘贴必然报“未使用/找不到模块”。真要运行只保留你实际用到的导入。
-
-```go
-import (
-    "fmt"                          // 标准库
-    "os"
-
-    "myapp/calc"                   // 本项目的包
-
-    "github.com/fatih/color"       // 第三方包
-
-    myAlias "myapp/verylongname"   // 起别名
-    _ "github.com/lib/pq"          // 匿名导入
-)
-```
-
-> 分组惯例：标准库 / 本项目 / 第三方 分三组，空行隔开（gofmt 的扩展工具 goimports 会自动整理）。
-
-## 四、创建自己的包
-
-按功能拆目录，每个目录一个包：
-
-```
-myapp/
-├── go.mod              (module myapp)
-├── main.go             (package main)
-└── calc/               ← 子目录 = 子包
-    └── calc.go         (package calc)
-```
-
-```go
-// calc/calc.go
-package calc            // 包名 = 目录名（惯例，遵守它）
-
-// Add 首字母大写 → 对外公开
-func Add(a, b int) int {
-    return a + b
-}
-
-// helper 首字母小写 → 只有 calc 包内部能用
-func helper() {}
-```
-
-```go
-// main.go
-package main
-
-import (
-    "fmt"
-
-    "myapp/calc"        // 导入路径 = 模块名/目录路径
-)
-
-func main() {
-    fmt.Println(calc.Add(1, 2))    // 用 包名.函数名 调用
-    // calc.helper()               // ❌ 编译报错：小写不可见
-}
-```
-
-三条关键规则：
-
-| 规则 | 说明 |
-|------|------|
-| **首字母大写公开，小写私有** | 函数、变量、结构体、字段全适用，这是 Go 的访问控制机制 |
-| 包名 = 目录名 | 不一致能编译，但 import 后用的名字与目录对不上，容易混淆 |
-| 不允许循环导入 | A 导入 B、B 又导入 A → 编译报错；应把公共部分抽出第三个包 |
-
-循环导入的最小复现——两个包互相 import：
-
-```
-myapp/
-├── go.mod
-├── a/a.go    import "myapp/b"
-└── b/b.go    import "myapp/a"
-```
-
-`go build ./...` 的报错节选（Go 1.27.3 实测，格式随版本略有差异）：
+多文件项目用 `go run .` 运行（`.` 表示当前目录这个包）：
 
 ```text
-package myapp/a
-	imports myapp/b from a.go
-	imports myapp/a from b.go: import cycle not allowed
+你好，小明
 ```
 
-## 五、go mod：模块与依赖的命令行工具
+## 知识点 3：子目录就是子包，大写开头才能被外部使用
 
-`go mod` 系列命令负责模块和依赖管理。三条最常用的：
-
-```bash
-go mod init todo
-```
-
-新建项目的第一步永远是它。
-
-```bash
-go mod tidy
-```
-
-提交代码前跑一次。
-
-```bash
-go get github.com/xxx/yyy
-```
-
-
-| 命令 | 作用 |
-|------|------|
-| `go get github.com/xxx/yyy` | 添加/更新一个依赖 |
-| `go get github.com/xxx/yyy@v1.2.3` | 把依赖锁定/更新到指定版本（给项目加依赖用 `go get`；装可执行命令用 `go install 包名@版本`） |
-| `go mod tidy` | 同步依赖（多退少补），提交代码前跑一次 |
-| `go list -m all` | 列出所有依赖 |
-
-`go.mod` 与 `go.sum` 是依赖账本，不手编、不删除；提交 git 时两者一起带上。
-
-## 六、包的初始化：init 函数（了解）
-
-包里可以定义 `func init()`——无参数、无返回值，**包被导入时自动执行一次**，早于 main。执行顺序：被导入的包先 init → main 自己的 init → main 函数。
-
-两个文件验证执行顺序：
-
-```
-myapp/
-├── go.mod          (module myapp)
-├── main.go
-└── calc/calc.go
-```
+在 `myapp` 下建 `calc/calc.go`：
 
 ```go
 // calc/calc.go
 package calc
 
-import "fmt"
+// Version 首字母大写：包外可见
+const Version = "v1"
 
-func init() {
-    fmt.Println("① calc 的 init 执行了")
+// Add 首字母大写：包外可见
+func Add(a, b int) int {
+	return a + b
 }
 
-func Add(a, b int) int {
-    return a + b
+// double 首字母小写：只有 calc 包内部能用
+func double(n int) int {
+	return n * 2
 }
 ```
+
+- 包名 = 目录名（约定，请遵守）。
+- **首字母大写 = 公开，小写 = 私有**。函数、变量、常量、类型、结构体字段都适用。
+- 使用时写 `包名.标识符`，如 `calc.Add`。
+
+## 知识点 4：import 路径 = 模块名 + 目录
+
+`calc` 在模块根目录下的 `calc/`，所以导入路径是 `myapp/calc`。
 
 ```go
 // main.go
 package main
 
 import (
-    "fmt"
+	"fmt"
 
-    "myapp/calc"
+	"myapp/calc"
+)
+
+func main() {
+	fmt.Println(greet("小明"))
+	fmt.Println(calc.Add(1, 2), calc.Version)
+}
+```
+
+```text
+你好，小明
+3 v1
+```
+
+import 习惯分三组、空行隔开：标准库 / 第三方 / 本项目（`gofmt` 不强制，但大家都这么写）。
+
+## 知识点 5：导入别名与空白导入
+
+- 别名：`str "strings"`，之后用 `str.ToUpper`（包名太长或重名时用）。
+- 空白导入：`_ "myapp/plugin"`，只执行该包的 `init`，不使用它的任何内容（数据库驱动常这么用）。
+
+先建一个 `plugin/plugin.go`（下一节讲 `init`）：
+
+```go
+// plugin/plugin.go
+package plugin
+
+import "fmt"
+
+func init() {
+	fmt.Println("plugin 的 init")
+}
+```
+
+## 知识点 6：init 函数
+
+包里的 `func init()` 无参数无返回值，**包被导入时自动执行一次，早于 main**。
+
+顺序：被导入的包先 init（多个包按导入路径排序），最后是 main 包自己的 `init`，然后才是 `main()`。
+
+给 `calc` 也加一个 `init`（`calc.go` 顶部补 `import "fmt"`）：
+
+```go
+func init() {
+	fmt.Println("calc 的 init")
+}
+```
+
+## 知识点 7：internal 目录
+
+名为 `internal` 的目录是“内部包”：**只有 internal 的父目录之下的代码能导入它**，别人导入会编译失败。
+
+建 `internal/secret/secret.go`：
+
+```go
+// internal/secret/secret.go
+package secret
+
+func Token() string {
+	return "abc123"
+}
+```
+
+到这里，项目完整了：
+
+```text
+myapp/
+├── go.mod
+├── main.go
+├── greet.go
+├── calc/
+│   └── calc.go
+├── plugin/
+│   └── plugin.go
+└── internal/
+    └── secret/
+        └── secret.go
+```
+
+最终的 `main.go`：
+
+```go
+package main
+
+import (
+	"fmt"
+	str "strings" // 别名：之后用 str. 代替 strings.
+
+	"myapp/calc"
+	"myapp/internal/secret"
+	_ "myapp/plugin" // 空白导入：只为执行它的 init
 )
 
 func init() {
-    fmt.Println("② main 的 init 执行了")
+	fmt.Println("main 的 init")
 }
 
 func main() {
-    fmt.Println("③ main 函数执行了：", calc.Add(1, 2))
+	fmt.Println(greet("小明"))                  // 来自同包的 greet.go，无需 import
+	fmt.Println(calc.Add(1, 2), calc.Version) // 包名.标识符
+	fmt.Println(str.ToUpper("go"))
+	fmt.Println(secret.Token())
 }
 ```
 
-`go run .` 输出：
+运行 `go run .`：
 
 ```text
-① calc 的 init 执行了
-② main 的 init 执行了
-③ main 函数执行了： 3
+calc 的 init
+plugin 的 init
+main 的 init
+你好，小明
+3 v1
+GO
+abc123
 ```
 
-> **能不用就不用**：init 隐式执行，出了问题不好排查。
+前三行就是 init 的执行顺序：先 `calc`、`plugin`，再 `main` 的 `init`，最后才是 `main()` 里的输出。
 
-## 七、常见项目结构
+internal 的限制：如果有个 `calc/internal/hidden` 包，位于 `myapp` 根的 `main.go` 去导入它，会报错：
 
-小项目不必过度设计，由简到繁：
-
-```
-# 入门项目：单包足矣
-myapp/
-├── go.mod
-├── main.go
-└── xxx.go
-
-# 小型项目：按功能分几个包
-myapp/
-├── go.mod
-├── main.go
-├── config/       配置读取
-├── storage/      数据存取
-└── handler/      业务逻辑
-
-# 社区常见约定（做大了再用）
-myapp/
-├── go.mod
-├── cmd/myapp/main.go     程序入口
-├── internal/...          私有包（只有该 internal 父目录之下的代码能导入）
-└── pkg/...               愿意给外部复用的包
+```text
+main.go:8:2: use of internal package myapp/calc/internal/hidden not allowed
 ```
 
-> `internal/` 是 Go 工具链特殊对待的目录名：**只有位于该 internal 父目录之下的代码能导入**。放在项目根目录时就等于只有本模块能用；但 `myapp/foo/internal/bar` 就只有 `myapp/foo` 之下的包能导入，连同模块的 `myapp/other` 导入也会报 `use of internal package myapp/foo/internal/bar not allowed`。
+（它只允许 `calc/` 之下的代码导入；根目录的 `internal/secret` 则整个模块都能用。）
 
----
+## 知识点 8：引入第三方依赖
 
-## 新手常见坑
+`go get 包路径` 下载依赖并写进 `go.mod`。以 `go-humanize`（把字节数转成易读文字）为例：
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `undefined: greet`（函数明明写了） | `go run main.go` 只编译 main.go 一个文件，同包的 helper.go 没带上 | 多文件项目用 `go run .` 跑整个包 |
-| `import "./calc"` 直接编译报错 | Go 不支持目录相对路径导入 | 导入路径 = 模块名 + 目录：`myapp/calc` |
-| `undefined: calc.helper` | 函数首字母小写，包外不可见（未导出） | 想对外公开就改成大写开头 |
-| 包名和目录名不一致 | 能编译，但 import 后用的名字和目录对不上，容易混淆 | 包名永远 = 目录名 |
-| `import cycle not allowed` | A 导入 B、B 又导入 A，形成循环依赖 | 把公共部分抽到第三个包 |
+```bash
+go get github.com/dustin/go-humanize
+```
 
----
+```text
+go: downloading github.com/dustin/go-humanize v1.1.0
+go: added github.com/dustin/go-humanize v1.1.0
+```
 
-## 本节小结
+在 `main.go` 里导入并使用：
 
-- 同目录同 package = 同一个包，内部直接调用、不用 import；多文件项目用 `go run .` 跑整个包
-- 导入路径 = 模块名 + 目录；**首字母大写公开、小写私有**，Go 的访问控制全靠这一条
-- 包初始化顺序：被导入的包先 init，再轮到 main 自己；包之间不许循环导入
-- `go mod init` 建项目、`go get` 加依赖、`go mod tidy` 理账本；`go.mod` / `go.sum` 不手编、不删除，提交 git 时一起带上
+```go
+import "github.com/dustin/go-humanize"
+
+fmt.Println(humanize.Bytes(82854982))
+```
+
+```text
+83 MB
+```
+
+整理依赖用 `go mod tidy`：自动补上缺的、删掉没用的，提交代码前跑一次。此时 `go.mod` 变成：
+
+```text
+module myapp
+
+go 1.27.3
+
+require github.com/dustin/go-humanize v1.1.0
+```
+
+常用命令：
+
+| 命令 | 作用 |
+|------|------|
+| `go get 包路径` | 添加依赖 |
+| `go get 包路径@v1.2.3` | 指定版本 |
+| `go mod tidy` | 补缺删多，整理依赖 |
+| `go list -m all` | 列出所有依赖 |
+
+`go.mod` 和 `go.sum`（依赖校验和）都不要手改，提交 git 时一起带上。
+
+:::tip
+国内下载慢可设置代理：`go env -w GOPROXY=https://goproxy.cn,direct`
+:::
+
+## 知识点 9：包不能循环依赖
+
+`a` 导入 `b`，`b` 又导入 `a`，编译直接失败：
+
+```go
+// a/a.go
+package a
+
+import "cycle/b"
+
+func A() string { return b.B() }
+```
+
+```go
+// b/b.go
+package b
+
+import "cycle/a"
+
+func B() string { return a.A() }
+```
+
+`go build ./...` 报错：
+
+```text
+package cycle/a
+	imports cycle/b from a.go
+	imports cycle/a from b.go: import cycle not allowed
+```
+
+解决：把双方共用的部分抽到第三个包，让 a、b 都依赖它。
+
+## 常见错误
+
+**1. 多文件项目用 `go run main.go`**
+
+❌ 只编译了 main.go，没带上同包的 greet.go：
+
+```text
+# command-line-arguments
+.\main.go:17:14: undefined: greet
+```
+
+✅ 用 `go run .`。
+
+**2. 调用小写（私有）标识符**
+
+❌ `calc.double(1)`：
+
+```text
+.\main.go:21:19: undefined: calc.double
+```
+
+✅ 想让外部用，就改成大写开头 `Double`。
+
+**3. 用相对路径导入**
+
+❌ `import "./calc"`：
+
+```text
+main.go:7:2: "./calc" is relative, but relative import paths are not supported in module mode
+```
+
+✅ 写成 `import "myapp/calc"`（模块名 + 目录）。
+
+## 小结
+
+- 包 = 一个目录；模块 = 一个项目（`go.mod`）。
+- 同包多文件直接互调，用 `go run .` 运行。
+- 导入路径 = 模块名 + 目录；大写开头公开，小写私有。
+- `init` 在导入时自动执行，先被导入的包，后 main；`_` 导入只为触发 `init`。
+- `internal` 限制导入范围；包之间不能循环依赖。
+- `go get` 加依赖，`go mod tidy` 整理，`go.mod` / `go.sum` 不手改。
+
+## 练习
+
+1. 在 `myapp` 里新建 `strutil` 包，写一个导出函数 `Reverse(s string) string`，在 `main` 里调用。
+2. 给 `strutil` 再加一个私有函数，在 `main` 里尝试调用，看看报什么错。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+// strutil/strutil.go
+package strutil
+
+func Reverse(s string) string {
+	r := []rune(s) // 用 rune 才能正确处理中文
+	for i, j := 0, len(r)-1; i < j; i, j = i+1, j-1 {
+		r[i], r[j] = r[j], r[i]
+	}
+	return string(r)
+}
+
+func secret() {} // 私有：main 里写 strutil.secret() 会报 undefined: strutil.secret
+```
+
+```go
+// main.go 里
+import "myapp/strutil"
+
+fmt.Println(strutil.Reverse("你好 Go")) // oG 好你
+```
+
+</details>

@@ -1,231 +1,501 @@
 # 4.4 泛型入门
 
+> 一句话：学会用类型参数写出可复用的泛型函数和泛型结构体，并知道什么时候不该用泛型。
 
-## 一、同一个函数抄了三遍
+## 知识点 1：泛型解决什么问题
 
-写"返回两数中较大者"，每种类型都得抄一遍：
+没有泛型（Go 1.18+ 引入）时，同一段逻辑换个类型就要抄一遍；改用 `any` 也会丢失类型信息，无法直接用 `>` 比较：
 
 ```go
 func maxInt(a, b int) int {
-    if a > b {
-        return a
-    }
-    return b
+	if a > b {
+		return a
+	}
+	return b
 }
 
-func maxFloat(a, b float64) float64 {    // 逻辑一个字没变，又抄一遍
-    if a > b {
-        return a
-    }
-    return b
-}
-// 后天要比 int64……函数越抄越多
-```
-
-用 any 不行：`func max(a, b any) any` 里的值不能直接 `>` 比较（4.2 讲过，装进 any 就"失忆"），得逐个类型断言，比抄函数还繁琐。
-
-**泛型（generics）** 解决这个重复：**逻辑写一遍，类型留个空，用的时候再填**——把"类型"也变成参数。
-
-## 二、泛型函数：把类型变成参数
-
-```
-func Max[T int | float64](a, b T) T {
-         ↑               ↑        ↑
-         类型参数声明 —— T 是"类型的占位符"；int | float64 是约束，限定 T 只能二选一
-                         参数 (a, b T) —— 类型都写成 T，调用时才确定
-                                 返回值 T —— 也是占位符，和参数是同一个类型
+func maxFloat64(a, b float64) float64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 ```
 
+用泛型把“类型”变成参数，逻辑只写一份（`cmp.Ordered` 为 Go 1.21+ 标准库约束）：
+
+```go
+package main
+
+import (
+	"cmp"
+	"fmt"
+)
+
+func Max[T cmp.Ordered](a, b T) T {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func main() {
+	fmt.Println(Max(3, 5))
+	fmt.Println(Max(2.5, 1.8))
+	fmt.Println(Max("apple", "banana"))
+}
+```
+
+运行结果：
+
+```text
+5
+2.5
+banana
+```
+
+## 知识点 2：类型参数语法 `[T any]` 与类型推断
+
+- 函数名后的 `[T any]` 声明了类型参数 `T` 及其约束 `any`（等价于 `interface{}`）；多个类型参数用逗号分隔，如 `[T any, U any]`。
+- 调用泛型函数时，编译器通常能从实参**自动推断** `T` 的类型；也可以显式写 `First[int](...)`。
+- 函数体内需要 `T` 的零值时，用 `var zero T` 声明即可。
 
 ```go
 package main
 
 import "fmt"
 
-func Max[T int | float64](a, b T) T {
-    if a > b {
-        return a
-    }
-    return b
+func First[T any](s []T) (T, bool) {
+	if len(s) == 0 {
+		var zero T
+		return zero, false
+	}
+	return s[0], true
 }
 
 func main() {
-    fmt.Println(Max(3, 5))         // 5   —— T 被推断为 int
-    fmt.Println(Max(2.5, 1.8))     // 2.5 —— T 被推断为 float64
+	// 编译器自动推断 T 为 string
+	s, ok := First([]string{"go", "rust"})
+	fmt.Println(s, ok)
+
+	// 也可以显式写出类型参数
+	n, ok := First[int]([]int{})
+	fmt.Println(n, ok)
 }
 ```
 
-两个要点：
+运行结果：
 
-- **调用时不用写类型**：`Max(3, 5)` 里 Go 从实参自动**推断** T 是 int（也可以显式写 `Max[int](3, 5)`，很少需要）
-- **T 一旦确定，所有 T 必须一致**：注意这里有个坑——`Max(3, 2.5)` 其实**不报错**，输出也是 3，但别误会：3 和 2.5 都是“无类型常量”，而 2.5 决定了 T 只能是 float64，于是 3 被适配成 float64 的 3（用 `%T` 打一下会发现它是 float64）——打印都是 `3`，最容易被误看成截断。真正会报错的是已声明类型的变量：`a := 3; b := 2.5` 后调 `Max(a, b)` 报 `type float64 of b does not match inferred type int for T`（变量不会被偷偷转换）。
-
-## 三、类型约束：T 不能无法无天
-
-方括号里 T 后面那部分叫**约束（constraint）**，规定 T 的取值范围——约束即 T 的取值范围。三种常用约束从松到紧：
-
-| 约束 | 含义 | 函数体里 T 能干什么 |
-|------|------|------|
-| `any` | 任何类型都行 | 只能存取、返回——不知道类型，别的都干不了 |
-| `comparable` | 内置约束，能用 `==` 和 `!=` 的类型 | 能比较相等 |
-| 联合（union） | 自己列类型清单，如 `int \| int64 \| float64`，最精确 | 清单里所有类型都支持的操作 |
-
-为什么必须有约束——反例：
-
-```go
-func Max[T any](a, b T) T {
-    if a > b {        // 编译错误：T 可能是切片、结构体…… 它们不支持 >
-        return a
-    }
-    return b
-}
+```text
+go true
+0 false
 ```
 
-编译器的规则：**函数体里对 T 做的每个操作，约束里的所有类型都必须支持。**
+## 知识点 3：常见约束：`any`、`comparable`、`cmp.Ordered`
+
+约束规定了 `T` 允许哪些类型，决定函数体里能对 `T` 做什么操作：
+
+- `any`：任意类型，只能存取和传递，不能用 `==` 或 `>`。
+- `comparable`：内置约束，支持 `==` 和 `!=` 的类型（数值、字符串、布尔、指针等；切片、map、函数不行）。
+- `cmp.Ordered`（Go 1.21+，`cmp` 包）：支持 `<`、`<=`、`>`、`>=` 的有序类型（所有整数、浮点数、字符串）。
 
 ```go
-// 1. any：啥类型都行
-func First[T any](s []T) T {
-    return s[0]
+package main
+
+import (
+	"cmp"
+	"fmt"
+)
+
+// any：只能存取或传递，不能用 == 或 >
+func PrintValue[T any](v T) {
+	fmt.Println("值:", v)
 }
 
-// 2. comparable：能用 == 和 != 的类型
+// comparable：可以用 == 和 !=
 func Contains[T comparable](s []T, target T) bool {
-    for _, v := range s {
-        if v == target {     // 约束保证了 == 可用
-            return true
-        }
-    }
-    return false
+	for _, v := range s {
+		if v == target {
+			return true
+		}
+	}
+	return false
 }
 
-// 3. 联合：自己列清单，最精确
-func Sum[T int | int64 | float64](nums []T) T { ... }   // 示意签名，函数体从略，不是可直接运行的完整程序
+// cmp.Ordered（Go 1.21+）：可以用 < <= > >=
+func MinOf[T cmp.Ordered](a, b T) T {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func main() {
+	PrintValue([]int{1, 2})
+	fmt.Println("Contains:", Contains([]string{"a", "b"}, "b"))
+	fmt.Println("MinOf:", MinOf(10, 3), MinOf("b", "a"))
+}
 ```
 
-类型清单写长了，可以定义成接口复用——**约束的本质就是接口**（接口的新玩法：不列方法，列类型）：
+运行结果：
+
+```text
+值: [1 2]
+Contains: true
+MinOf: 3 a
+```
+
+## 知识点 4：自定义类型约束与 `~` 底层类型
+
+当内置约束不够用（如需要 `+` 或 `*` 运算）时，可以定义接口用 `|` 列出允许的类型；在类型前加 `~`（如 `~int`）表示匹配该类型以及**底层类型是它**的所有自定义类型。
+
+:::note
+包含类型联合（如 `~int | ~float64`）的接口只能写在类型约束位置，不能用来声明普通变量（`var x Number` 会报 `cannot use type Number outside a type constraint: interface contains type constraints`）。
+:::
 
 ```go
+package main
+
+import "fmt"
+
+// ~int 表示 int 本身，以及底层类型是 int 的自定义类型
 type Number interface {
-    int | int64 | float64      // 列类型，不列方法
+	~int | ~int64 | ~float64
+}
+
+type Score int
+
+func Double[T Number](x T) T {
+	return x * 2
+}
+
+func main() {
+	fmt.Println(Double(5))
+	fmt.Println(Double(2.5))
+	fmt.Println(Double(Score(45)))
+}
+```
+
+运行结果：
+
+```text
+10
+5
+90
+```
+
+## 知识点 5：常用泛型函数：`Sum`、`Filter`、`Map`
+
+日常写 Go 时，标准库 `slices`、`maps`、`cmp` 已用泛型实现好了常用工具（例如 `slices.Contains[S ~[]E, E comparable]`）；下面是三个常见的自定义泛型函数写法：
+
+```go
+package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+type Number interface {
+	~int | ~int64 | ~float64
 }
 
 func Sum[T Number](nums []T) T {
-    var total T                // 类型参数的零值：var 声明即可
-    for _, n := range nums {
-        total += n
-    }
-    return total
+	var total T
+	for _, n := range nums {
+		total += n
+	}
+	return total
+}
+
+func Filter[T any](s []T, keep func(T) bool) []T {
+	var out []T
+	for _, v := range s {
+		if keep(v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func Map[T any, U any](s []T, fn func(T) U) []U {
+	out := make([]U, len(s))
+	for i, v := range s {
+		out[i] = fn(v)
+	}
+	return out
 }
 
 func main() {
-    fmt.Println(Sum([]int{1, 2, 3}))          // 6
-    fmt.Println(Sum([]float64{1.5, 2.5}))     // 4
+	nums := []int{1, 2, 3, 4, 5}
+	fmt.Println("Sum:", Sum(nums))
+	evens := Filter(nums, func(n int) bool { return n%2 == 0 })
+	fmt.Println("Filter:", evens)
+	strs := Map(evens, func(n int) string { return strconv.Itoa(n) + "号" })
+	fmt.Println("Map:", strs)
 }
 ```
 
-> 注意：`Number` 这种含类型清单的接口**只能出现在类型约束位置**（如 `[T Number]`），不能拿它声明普通变量——`var x Number` 会报 `cannot use type Number outside a type constraint`。
+运行结果：
 
-Go 1.21+ 标准库 `cmp` 包提供现成约束 `cmp.Ordered`（一切能比大小的类型：全部整数、浮点数、字符串），不用额外下载依赖。写 `Max[T cmp.Ordered]` 这类函数直接用它，别自己列清单。（老教程常提的 `golang.org/x/exp/constraints.Ordered` 是同一思路的早期实验包，新项目用标准库的 `cmp.Ordered` 即可。）
-
-## 四、泛型类型：容器的最佳拍档
-
-结构体也能带类型参数，最典型的应用是**容器**：
-
-```
-（示意形状，省略号处是正文省略的实现，不能直接运行）
-type Stack[T any] struct { ... }           ← 泛型类型：结构体名后面也带 [T]
-func (s *Stack[T]) Push(item T) { ... }    ← 方法的接收者和参数都跟着带 [T]
+```text
+Sum: 15
+Filter: [2 4]
+Map: [2号 4号]
 ```
 
+## 知识点 6：泛型结构体：`Stack[T]`
 
-写一个栈（后进先出）：
+结构体也可以带类型参数（常用于栈、队列、结果包装等容器）；定义方法时接收者也要带上 `[T]`。注意：**声明泛型类型变量时必须显式写明具体类型**（如 `var s Stack[string]`），不能靠推断省略。
 
 ```go
+package main
+
+import "fmt"
+
 type Stack[T any] struct {
-    items []T
+	items []T
 }
 
-func (s *Stack[T]) Push(item T) {          // 接收者也带 [T]
-    s.items = append(s.items, item)
+func (s *Stack[T]) Push(item T) {
+	s.items = append(s.items, item)
 }
 
-func (s *Stack[T]) Pop() (T, bool) {       // comma ok 模式
-    if len(s.items) == 0 {
-        var zero T                          // 空栈：返回 T 的零值 + false
-        return zero, false
-    }
-    last := s.items[len(s.items)-1]
-    s.items = s.items[:len(s.items)-1]      // 切片截取（3.1 讲过）
-    return last, true
+func (s *Stack[T]) Pop() (T, bool) {
+	if len(s.items) == 0 {
+		var zero T
+		return zero, false
+	}
+	last := s.items[len(s.items)-1]
+	s.items = s.items[:len(s.items)-1]
+	return last, true
 }
 
 func main() {
-    var s Stack[string]           // 使用泛型类型必须写明具体类型
-    s.Push("a")
-    s.Push("b")
-    v, _ := s.Pop()
-    fmt.Println(v)                // b —— 后进先出
-
-    var nums Stack[int]           // 同一份代码，int 版的栈
-    nums.Push(42)
+	// 声明泛型类型变量时必须写明具体类型
+	var s Stack[string]
+	s.Push("a")
+	s.Push("b")
+	v, ok := s.Pop()
+	fmt.Printf("%q %v\n", v, ok)
+	v, ok = s.Pop()
+	fmt.Printf("%q %v\n", v, ok)
+	v, ok = s.Pop()
+	fmt.Printf("%q %v\n", v, ok)
 }
 ```
 
-注意一处不同：泛型函数调用能推断类型，**泛型类型声明变量时必须显式写** `Stack[string]`——没有实参可供推断。
+运行结果：
 
-## 五、标准库中的泛型
-
-第三章用过的 `slices` 包，全是泛型实现的：
-
-```go
-import "slices"
-
-slices.Sort([]int{3, 1, 2})           // 能排 int
-slices.Sort([]string{"b", "a"})       // 也能排 string —— 一份代码
-slices.Contains([]int{1, 2, 3}, 2)    // true
-slices.Index([]string{"a", "b"}, "b") // 1
+```text
+"b" true
+"a" true
+"" false
 ```
 
-`slices.Contains` 的真实签名，和本节手写的几乎一样：
+## 知识点 7：什么时候不该用泛型
+
+1. **具体类型就够用时**：如果业务里只有 `int`，直接写 `func Sum(nums []int) int`；等同一段逻辑复制给第二种类型时再抽成泛型。
+2. **标准库已有现成函数时**：优先用 `slices`、`maps`、`cmp`，不要自己重复造轮子。
+3. **行为能用普通接口表达时**：只需要调用方法（如 `io.Reader`、`fmt.Stringer`）直接收接口，代码更简单直白。
+
+## 常见错误
+
+**1. 约束写成 `any` 却使用 `>` 比较**
 
 ```go
-func Contains[S ~[]E, E comparable](s S, v E) bool
+// ❌ 错误：any 不保证支持 >
+func Max[T any](a, b T) T {
+	if a > b {
+		return a
+	}
+	return b
+}
 ```
 
-这里有两个类型参数：E 是元素类型，S 是"底层为 E 切片"的类型（`~[]E` 的 `~` 表示"底层类型是 []E 的都算"）。标准库的 `slices`、`maps`、`cmp` 包都是泛型的工业级应用——**日常开发中，用泛型库的时间远多于写泛型代码的时间**。
+编译报错：
 
-## 六、新手使用建议
+```text
+invalid operation: a > b (type parameter T cannot use operator >)
+```
 
-1. **优先当使用者**：熟练用 `slices`、`maps`，比自己写泛型重要十倍
-2. **复制粘贴两次以上再考虑泛型**：真的把同一段逻辑抄给了第二种类型，才是泛型出场的信号
-3. **具体类型能解决就用具体类型**：`func Sum(nums []int) int` 如果项目里只有 int，就别泛型化——Go 社区推崇简单直白，泛型是工具不是炫技
+```go
+// ✅ 正确：收紧约束为 cmp.Ordered（Go 1.21+）
+func Max[T cmp.Ordered](a, b T) T {
+	if a > b {
+		return a
+	}
+	return b
+}
+```
 
-## 七、常用写法速查
+**2. 传入类型不同的已声明变量**
 
-| 需求 | 写法 |
-|------|------|
-| 泛型函数 | `func Max[T int \| float64](a, b T) T` |
-| 多个类型参数 | `func Keys[K comparable, V any](m map[K]V) []K` |
-| 任意类型约束 | `[T any]` |
-| 可比较约束 | `[T comparable]` |
-| 自定义约束接口 | `type Number interface { int \| int64 \| float64 }` |
-| 泛型类型 | `type Stack[T any] struct { items []T }` |
+```go
+// ❌ 错误：变量不会被隐式转换
+a := 3
+b := 2.5
+fmt.Println(Max(a, b))
+```
 
-## 新手常见坑
+编译报错：
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `invalid operation: a > b (type parameter T cannot use operator >)` | 约束太松（如 any），撑不起函数体里的操作 | 收紧约束：用联合类型或标准库 `cmp.Ordered` |
-| `type float64 of b does not match inferred type int for T` | 已声明类型的实参推断出了两种不同的 T（注意无类型常量如 `Max(3, 2.5)` 不报错：2.5 把 T 定成 float64、3 被适配成浮点数） | 实参类型统一，或显式转换 `Max(float64(a), b)` |
-| `cannot use generic type Stack[T any] without instantiation` | 声明泛型类型变量时没写具体类型 | `var s Stack[int]`，别只写 `Stack` |
-| `[]int does not satisfy comparable` 之类 satisfy 报错（注意 int 本身满足 comparable，真反例是切片/map 这类不可比较类型） | 实参类型不在约束清单里 | 检查约束是否漏了这个类型 |
+```text
+in call to Max, type float64 of b does not match inferred type int for T
+```
 
-## 本节小结
+提示：无类型常量 `Max(3, 2.5)` 能编译，因为 `3` 会被适配成 `float64`（输出 `float64 3`）。
 
-- 泛型 = **把类型变成参数**：`func Max[T int | float64](a, b T) T`，逻辑写一遍，类型用的时候再填
-- 约束限定 T 的能力：`any`、`comparable`、联合类型；**约束的本质是接口**，类型清单可用接口复用
-- 泛型类型用于容器：`type Stack[T any] struct`，声明变量时必须写明具体类型
-- 优先用标准库泛型包（`slices`、`maps`、`cmp`）；复制粘贴两次以上再考虑自己写泛型
+```go
+// ✅ 正确：显式统一类型
+fmt.Println(Max(float64(a), b))
+```
 
+**3. 声明泛型结构体变量时漏写类型参数**
+
+```go
+// ❌ 错误
+var s Stack
+```
+
+编译报错：
+
+```text
+cannot use generic type Stack[T any] without instantiation
+```
+
+```go
+// ✅ 正确：写明具体类型
+var s Stack[int]
+```
+
+**4. 把不可比较类型传给 `comparable` 约束**
+
+```go
+// ❌ 错误：切片不支持 ==
+_ = Contains([][]int{{1}}, []int{1})
+```
+
+编译报错：
+
+```text
+[]int does not satisfy comparable
+```
+
+```go
+// ✅ 正确：改用可比较类型，或传自定义相等判断函数
+_ = Contains([]int{1, 2, 3}, 2)
+```
+
+## 小结
+
+- 泛型把类型变成参数，用一份逻辑处理多种类型，避免重复抄函数。
+- 语法为 `[T 约束]`；函数调用通常自动推断类型，变量声明 `Stack[string]` 必须显式指定。
+- 常见约束：`any`、`comparable`、`cmp.Ordered`（Go 1.21+）；需要自定义集合时用接口联合（`~int | ~float64`）。
+- 常用容器用泛型结构体表示，方法接收者要重复 `[T]`；日常优先直接用标准库 `slices`、`maps`、`cmp`。
+- 不要为了泛型而泛型：具体类型够用、标准库已有、或普通接口能解决时，都不用自己写泛型。
+
+## 练习
+
+1. 写泛型函数 `IndexOf[T comparable](s []T, target T) int`，找到返回下标，找不到返回 `-1`。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import "fmt"
+
+func IndexOf[T comparable](s []T, target T) int {
+	for i, v := range s {
+		if v == target {
+			return i
+		}
+	}
+	return -1
+}
+
+func main() {
+	fmt.Println(IndexOf([]string{"a", "b", "c"}, "b"))
+	fmt.Println(IndexOf([]int{10, 20, 30}, 99))
+}
+```
+
+输出：
+
+```text
+1
+-1
+```
+
+</details>
+
+2. 写泛型函数 `Keys[K comparable, V any](m map[K]V) []K`，返回 map 的所有键，并在 `main` 中排序后打印。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func Keys[K comparable, V any](m map[K]V) []K {
+	keys := make([]K, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func main() {
+	scores := map[string]int{"bob": 80, "alice": 95}
+	ks := Keys(scores)
+	slices.Sort(ks)
+	fmt.Println(ks)
+}
+```
+
+输出：`[alice bob]`
+
+</details>
+
+3. 定义泛型结构体 `Result[T any]`（含 `Value T` 和 `Err error` 字段），添加方法 `UnwrapOr(fallback T) T`：出错时返回默认值，否则返回 `Value`。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type Result[T any] struct {
+	Value T
+	Err   error
+}
+
+func (r Result[T]) UnwrapOr(fallback T) T {
+	if r.Err != nil {
+		return fallback
+	}
+	return r.Value
+}
+
+func main() {
+	ok := Result[int]{Value: 42}
+	fail := Result[int]{Err: errors.New("not found")}
+	fmt.Println(ok.UnwrapOr(0), fail.UnwrapOr(-1))
+}
+```
+
+输出：`42 -1`
+
+</details>

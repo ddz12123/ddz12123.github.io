@@ -1,258 +1,393 @@
 # 3.4 指针
 
+> 一句话：指针存的是变量的地址，学会用 `&` 和 `*` 在函数里真正修改原数据，并避开 nil 指针崩溃。
 
-## 一、函数为什么改不动外面的变量
+## 知识点 1：为什么需要指针
 
-上一节留下的写法：函数想修改结构体，参数写 `*Student`，调用传 `&s`。本节讲清这两个符号背后的原理。先复盘问题：
+- Go 的函数传参默认是**值传递**（复制一份），函数里改参数不影响外面的变量
+- 把变量的地址（指针）传进去，函数才能顺着地址改到原件
 
 ```go
-func addOne(n int) {
-    n++                  // 改的是拷贝
+package main
+
+import "fmt"
+
+func addVal(n int) {
+	n++ // 改的是拷贝
+}
+
+func addPtr(n *int) {
+	*n++ // 顺着地址改到原件
 }
 
 func main() {
-    x := 10
-    addOne(x)
-    fmt.Println(x)       // 10 —— 没变
+	x := 10
+	addVal(x)
+	fmt.Println("值传递后:", x)
+
+	addPtr(&x)
+	fmt.Println("指针传递后:", x)
 }
 ```
 
-原因第二章讲作用域时就见过：**传参是复制**。`addOne(x)` 时，x 的值 10 被复印一份交给参数 n，函数里 `n++` 改的是复印件，原件 x 毫发无损。
+运行结果：
 
-要让函数改到原件，就别把值给它，而是**把"原件放在哪"告诉它**——这就是指针。
-
-## 二、指针是什么：一张写着地址的纸条
-
-变量都住在内存里，每块内存都有编号，叫**地址**。
-
-**指针：存着某个变量地址的变量。**它自己不装数据，装的是"数据在哪"。
-
-| 概念 | 含义 |
-|------|------|
-| 地址 | 变量在内存中的位置编号（如 `0xc000012345`） |
-| 指针 | 存放地址的变量 |
-| 传值 | 复制数据交给函数，函数改的是复印件 |
-| 传指针 | 把变量的地址交给函数，函数顺着地址改到原件 |
-
-## 三、两个操作符：`&` 和 `*`
-
-指针的全部操作就两个符号：`&` 取地址，`*` 按地址找到原件。
-
-| 操作符 | 读法 | 作用 |
-|-------|------|------|
-| `&x` | 取地址 | 得到变量 x 的地址（生成指向 x 的指针） |
-| `*p` | 解引用 | 顺着 p 找到原件（读它或改它） |
-
-
-```
-p := &x
-     ↑
-     取地址 —— 生成一个指向 x 的指针
+```text
+值传递后: 10
+指针传递后: 11
 ```
 
-此后 p 的类型是 `*int`。
+## 知识点 2：`&` 取地址与 `*` 解引用
 
-
-```
-*p = 99
-↑
-解引用 —— 顺着 p 里存的地址，找到它指向的变量去读、去写
-```
-
-
-```
-var p *int
-      ↑
-      *int —— 类型："指向 int 的指针"；这里的 * 是类型写法的一部分
-```
-
-只声明不赋值时，p == nil（见 六）。
-
-同一个 `*` 出现在两个地方，含义不同。区分口诀：**跟着类型走的是名词，跟着变量走的是动词**。
-
-| 写法 | 这里的 `*` 是 | 读法 |
-|------|--------------|------|
-| `var p *int` | 名词：类型的一部分 | "指向 int 的指针" |
-| `*p = 99` | 动词：解引用 | "解开 p，拿原件" |
-
-### 连起来跑一遍
+- `&x`（取地址）：得到变量 `x` 的内存地址，类型是 `*T`
+- `*p`（解引用）：顺着指针 `p` 里的地址访问原变量，可读可写
+- 区分 `*` 的两种用法：写在类型里是“指针类型”（`var p *int`），写在变量前是“解引用”（`*p = 99`）
 
 ```go
+package main
+
+import "fmt"
+
 func main() {
-    x := 10
+	x := 10
+	p := &x // p 存放 x 的地址
 
-    p := &x               // p 是指向 x 的指针
-    fmt.Println(p)        // 0xc000012345 —— 一串地址，每次运行都不同
-    fmt.Printf("%T\n", p) // *int
-    fmt.Println(*p)       // 10 —— 顺着地址取到 x 的值
+	fmt.Printf("类型: %T\n", p)
+	fmt.Println("地址:", p)
+	fmt.Println("解引用:", *p)
 
-    *p = 99               // 顺着地址把 x 改掉
-    fmt.Println(x)        // 99 —— x 真的变了
+	*p = 99 // 顺着地址改掉 x
+	fmt.Println("改后的 x:", x)
 }
 ```
 
-在脑子里画这张图：
+运行结果（`地址:` 后的十六进制数每次运行可能不同）：
 
-```mermaid
-flowchart LR
-    x[变量 x] --> vx["10<br/>（地址 0xc000012345）"]
-    p[变量 p] --> vp["0xc000012345"]
-    vp -.->|"p 里装的不是 10，是 x 的地址"| vx
+```text
+类型: *int
+地址: 0x2d6d4560e050
+解引用: 10
+改后的 x: 99
 ```
 
-解读：p 里装的不是 10，而是 x 的地址；`*p` 顺着这个地址访问 x 本体。
+## 知识点 3：结构体指针与自动解引用
 
-## 四、用指针解决开头的问题
-
-一送一收：调用方 `&x` 传入地址 → 参数 `n` 收到指针 → `*n++` 按地址找到原件去改。
+- 实际开发中，指针最常用于结构体（改原件或避免大结构体拷贝）
+- 通过结构体指针访问字段时，Go 会**自动解引用**：`p.Name` 等价于 `(*p).Name`
+- 在函数里 `return &u` 返回局部变量的指针在 Go 里完全安全，垃圾回收会自动管理内存（第四章的构造函数常用这种写法）
+- 呼应 3.2：如果 map 的值是指针（如 `map[string]*User`），就能直接 `m["a"].Age++`
 
 ```go
-func addOne(n *int) {    // 参数类型 *int：接收指针
-    *n++                 // 顺着纸条找到原件，加 1
+package main
+
+import "fmt"
+
+type User struct {
+	Name string
+	Age  int
+}
+
+func newUser(name string, age int) *User {
+	u := User{Name: name, Age: age}
+	return &u // 返回局部变量指针完全安全
+}
+
+func birthday(u *User) {
+	u.Age++ // 自动解引用，等价于 (*u).Age++
 }
 
 func main() {
-    x := 10
-    addOne(&x)           // 把 x 的地址传过去
-    fmt.Println(x)       // 11 —— 改到原件了
+	p := newUser("张三", 18)
+	fmt.Println(p.Name, (*p).Name)
+
+	birthday(p)
+	fmt.Println(p.Age)
+
+	users := map[string]*User{"a": p}
+	users["a"].Age++
+	fmt.Println(users["a"].Age)
 }
 ```
 
-## 五、结构体指针：指针 90% 的用武之地
+运行结果：
 
-实际开发中，给 int 传指针的场景很少，**指针几乎都用在结构体上**——上一节预告的写法在此展开：
+```text
+张三 张三
+19
+20
+```
 
-| 写法 | 含义 |
-|------|------|
-| `func f(s *Student)` | 参数接收结构体指针 |
-| `s.Score` | 通过指针访问字段，**自动解引用**，不用写 `(*s).Score` |
-| `&Student{Name: "张三"}` | 字面量前加 `&`，创建结构体指针（最常见） |
-| `new(Student)` | 创建零值 Student 并返回指针（较少用） |
+## 知识点 4：`new(T)` 与 `&T{}`
+
+- `new(T)`：分配一个零值 `T` 并返回它的指针 `*T`
+- `&T{}`：用字面量创建结构体（或数组）并直接返回指针，可以顺手填初始字段
+- 创建结构体指针优先用 `&T{...}`；`new(int)` 这类基本类型零值指针偶尔会用到
 
 ```go
-type Student struct {
-    Name  string
-    Score float64
-}
+package main
 
-func addBonus(s *Student, bonus float64) {
-    s.Score += bonus     // 注意：直接点，不用写 (*s).Score
+import "fmt"
+
+type User struct {
+	Name string
+	Age  int
 }
 
 func main() {
-    stu := Student{Name: "张三", Score: 85}
-    addBonus(&stu, 5)
-    fmt.Println(stu.Score)   // 90
+	p1 := new(User)                  // 零值 User 的指针
+	p2 := &User{}                    // 效果与 new(User) 相同
+	p3 := &User{Name: "张三", Age: 18} // 可直接初始化字段
+
+	n := new(int) // 指向零值 0 的 *int
+	*n = 42
+
+	fmt.Printf("%+v\n", *p1)
+	fmt.Printf("%+v\n", *p2)
+	fmt.Printf("%+v\n", *p3)
+	fmt.Println(*n)
 }
 ```
 
-创建结构体指针的两种写法：
+运行结果：
 
-```go
-p1 := &Student{Name: "张三"}    // 最常见：字面量前直接加 &
-p2 := new(Student)              // new：创建零值 Student 返回指针（较少用）
-
-fmt.Println(p1.Name)            // 张三 —— 照常点
+```text
+{Name: Age:0}
+{Name: Age:0}
+{Name:张三 Age:18}
+42
 ```
 
-结构体指针用起来和结构体本身几乎没差别，唯一的区别是"改了算数"。`&Student{...}` 这个形态以后会大量出现在各种库的用法里（`&http.Server{...}`、`&sql.DB{...}`），现在就熟悉它。
+## 知识点 5：指针的零值 `nil`
 
-## 六、nil：指针的零值
-
-2.1 零值表中"指针 → nil"那一行在这里兑现：**没指向任何东西的指针就是 nil**。
-
-| 写法 | 含义 |
-|------|------|
-| `var p *int` | 只声明的指针，p == nil，不指向任何变量 |
-| `if p != nil { … }` | 解引用前先判 nil |
+- 只声明未赋值的指针是 `nil`，不指向任何变量
+- 对 `nil` 指针解引用会立刻触发 panic（见“常见错误”），不确定时先用 `if p != nil` 判断
 
 ```go
-var p *int                // 只声明，p == nil
-fmt.Println(*p)           // panic: runtime error: invalid memory address
-                          //    or nil pointer dereference
-```
+package main
 
-防御写法（2.3 的短路求值在此再次配合使用）：
+import "fmt"
 
-```go
-if p != nil {
-    fmt.Println(*p)       // 安全
+func main() {
+	var p *int
+	fmt.Println("p == nil:", p == nil)
+
+	if p != nil {
+		fmt.Println(*p)
+	} else {
+		fmt.Println("p 是空指针，跳过解引用")
+	}
+
+	x := 7
+	p = &x
+	if p != nil {
+		fmt.Println("解引用:", *p)
+	}
 }
 ```
 
-> **解引用 nil 指针 = 程序当场崩溃**：`nil pointer dereference` 是 Go 程序员见得最多的运行时错误。看到它的条件反射：某个指针没赋值就被使用了。
+运行结果：
 
-## 七、指针 vs 值：到底怎么选
+```text
+p == nil: true
+p 是空指针，跳过解引用
+解引用: 7
+```
 
-新手实用决策表：
+## 知识点 6：指针与切片、map 的关系
 
-| 场景 | 用什么 | 原因 |
-|------|-------|------|
-| 函数需要**修改**传入的结构体 | 指针 | 传值改不了原件 |
-| 结构体**很大**（几十个字段） | 指针 | 免拷贝开销 |
-| 小结构体、只读不改 | 值 | 简单安全，没有"被谁改了"的心智负担 |
-| int / string / bool 参数 | 值 | 几乎不需要指针 |
-| 切片、map 参数 | 值 | **它们本身就是共享语义，别再套指针** |
-
-- `*[]int`、`*map[string]int` 是新手典型的多余写法——切片和 map 传值时数据本来就共享（3.1、3.2 讲过）
-- 拿不准时的原则：**结构体传指针，其他传值**，错不到哪去
-
-至此，三章的"复制还是共享"完整版图拼齐了：
-
-| 类型 | 默认行为 | 想共享/修改怎么办 |
-|------|---------|------------------|
-| 基本类型、数组、结构体 | 复制 | 传指针 `&x` |
-| 切片、map | 天然共享 | 什么都不用做 |
-
-## 八、Go 指针 vs C 指针（没学过 C 直接跳过）
-
-Go 的指针做了大量减法，把 C 里最危险的部分全砍了：
-
-| 能力 | Go 的规定 |
-|------|-----------|
-| 指针运算 | ❌ 没有：`p++` 不存在，不会"走出"变量的地盘 |
-| 整数强转成指针乱指内存 | ❌ 普通转换不允许（`unsafe.Pointer(uintptr(...))` 是 unsafe 包的已知例外，本教程不涉及） |
-| 内存释放 | ✅ 有垃圾回收，不用手动 free，没有悬空指针 |
-| 返回局部变量的指针 | ✅ **完全安全**：编译器会自动把它挪到堆上 |
-
-最后一条要特别记住——`return &s` 不但没问题，还是第四章"构造函数"模式的标准姿势：
+切片和 map 在赋值、传参时本身就共享底层数据，一般不需要再写 `*[]int` 或 `*map[string]int`；只有基本类型、数组、结构体想在函数里被修改（或结构体很大）时，才需要用指针。
 
 ```go
-func newStudent() *Student {
-    s := Student{Name: "新同学"}
-    return &s        // Go 里完全合法，而且是构造函数的惯用写法
+package main
+
+import "fmt"
+
+type User struct {
+	Name string
+}
+
+func changeSlice(s []int) {
+	s[0] = 99 // 不传指针也能改元素
+}
+
+func changeMap(m map[string]int) {
+	m["a"] = 99 // 不传指针也能改键值
+}
+
+func changeUser(u *User) {
+	u.Name = "李四" // 结构体需要传指针
+}
+
+func main() {
+	s := []int{1, 2, 3}
+	m := map[string]int{"a": 1}
+	u := User{Name: "张三"}
+
+	changeSlice(s)
+	changeMap(m)
+	changeUser(&u)
+
+	fmt.Println(s, m, u)
 }
 ```
 
-## 九、常用操作速查
+运行结果：
 
-| 需求 | 写法 |
-|------|------|
-| 取地址 | `p := &x` |
-| 解引用（读） | `v := *p` |
-| 解引用（写） | `*p = 99` |
-| 声明指针 | `var p *int` |
-| 判空 | `if p != nil { ... }` |
-| 结构体指针访问字段 | `s.Score`（自动解引用） |
-| 创建结构体指针 | `&Student{...}` / `new(Student)` |
-| 返回指针 | `return &s` |
+```text
+[99 2 3] map[a:99] {李四}
+```
 
-## 新手常见坑
+:::tip
+Go **没有指针运算**（不能写 `p++`），也不允许在普通代码里把整数强转成指针，比 C 语言安全得多。
+:::
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `panic: ... nil pointer dereference` | 解引用了没赋值的指针 | 使用前赋值，或先判 `p != nil` |
-| `invalid operation: p++ (non-numeric type *int)` | Go 没有指针运算 | 通过 `*p` 修改指向的值 |
-| `cannot use x (variable of type int) as *int value` | 函数要指针你传了值 | 传参加 `&`；反过来就去掉 `&` |
-| 函数改了参数，外面没变 | 传的是值不是指针 | 参数改指针类型，调用传 `&` |
-| `cannot take the address of 42` | 字面量/常量没有地址 | 先存进变量再取地址 |
+## 常见错误
 
-## 本节小结
+**1. 解引用 nil 指针**
 
-- 指针 = 存地址的变量；**传值复制数据，传指针传递地址**
-- 两个符号：`&x` 取地址，`*p` 解引用；类型里的 `*` 是名词（指针类型），表达式里的 `*` 是动词（取原件）
-- 结构体指针直接点字段（`s.Score`），Go 自动解引用；`&Student{...}` 是高频形态
-- 指针零值是 nil，**解引用 nil 必 panic**——Go 第一大运行时错误
-- 选择原则：要修改或结构体大→指针；切片 map 天然共享**不要再套指针**
-- 返回局部变量的指针在 Go 里安全且常用（`return &s`）
+```go
+package main
 
+import "fmt"
+
+func main() {
+	var p *int
+	fmt.Println(*p)
+}
+```
+
+报错：
+
+```text
+panic: runtime error: invalid memory address or nil pointer dereference
+```
+
+✅ 先给 `p` 赋值，或在解引用前判断 `if p != nil`。
+
+**2. 对字面量或常量取地址**
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	p := &42
+	fmt.Println(p)
+}
+```
+
+报错：
+
+```text
+# command-line-arguments
+./main.go:6:8: invalid operation: cannot take address of 42 (untyped int constant)
+```
+
+✅ 字面量和常量没有可取的地址，先存进变量再取：`x := 42; p := &x`。
+
+**3. 尝试进行指针运算**
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	x := 10
+	p := &x
+	p++
+	fmt.Println(p)
+}
+```
+
+报错：
+
+```text
+# command-line-arguments
+./main.go:8:2: invalid operation: p++ (non-numeric type *int)
+```
+
+✅ Go 不支持指针运算；要给指向的值加 1，写 `*p++`。
+
+**4. 函数需要指针却传了值**
+
+```go
+package main
+
+func addOne(n *int) {
+	*n++
+}
+
+func main() {
+	x := 10
+	addOne(x)
+}
+```
+
+报错：
+
+```text
+# command-line-arguments
+./main.go:9:9: cannot use x (variable of type int) as *int value in argument to addOne
+```
+
+✅ 调用时加上取地址符：`addOne(&x)`。
+
+## 小结
+
+- 指针存的是变量的地址；传值复制数据，传指针才能改到原件
+- `&x` 取地址得到 `*T`，`*p` 解引用读写原变量；类型里的 `*` 表示指针类型，变量前的 `*` 表示解引用
+- 结构体指针访问字段会自动解引用（`p.Name` 等价于 `(*p).Name`），返回局部变量的指针安全且常用
+- 创建结构体指针优先用 `&T{...}`，也可用 `new(T)` 分配零值指针
+- 指针零值是 `nil`，解引用前不确定就先判 `p != nil`
+- 切片和 map 天然共享，不用再套指针；不能对字面量/常量取地址，Go 没有指针运算
+
+## 练习
+
+1. 写函数 `swap(a, b *int)`，交换两个 `int` 变量的值并在 `main` 中验证。
+2. 写函数 `safeValue(p *int) int`：如果 `p` 是 `nil` 返回 `0`，否则返回 `*p`。
+3. 用 `&User{...}` 创建一个 `User` 指针，通过 `p.Age = 20` 修改年龄后打印 `*p`。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import "fmt"
+
+type User struct {
+	Name string
+	Age  int
+}
+
+func swap(a, b *int) {
+	*a, *b = *b, *a
+}
+
+func safeValue(p *int) int {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+func main() {
+	// 1
+	x, y := 1, 2
+	swap(&x, &y)
+	fmt.Println(x, y)
+
+	// 2
+	var empty *int
+	fmt.Println(safeValue(empty), safeValue(&x))
+
+	// 3
+	p := &User{Name: "张三", Age: 18}
+	p.Age = 20
+	fmt.Printf("%+v\n", *p)
+}
+```
+
+</details>

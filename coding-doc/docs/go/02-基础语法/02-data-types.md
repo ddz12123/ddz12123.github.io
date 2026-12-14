@@ -1,240 +1,357 @@
 # 2.2 基本数据类型
 
-常用基本类型有 `int`、`float64`、`string`、`bool` 四个，其余类型按需查用。
+> 一句话：掌握 Go 常用基本类型（整数、浮点、布尔、字符串）、中文字符处理以及类型与字符串的显式转换。
 
-## 类型总览
+## 知识点 1：整数类型（`int`、`uint` 与范围）
 
-Go 的完整类型清单较长（`int8/16/32/64`、`uint` 全家、`float32/64`、`byte`、`rune`、`complex`……）。日常开发先掌握 4 个：
+日常优先用 `int`（64 位系统上占 64 位）；时间戳、文件大小等常用 `int64`；明确非负且有位宽要求时用无符号整数（unsigned integer）`uint` 系列。范围常量在标准库 `math` 包中：
 
-| 常用类型 | 说明 | 例子 |
-|---------|------|------|
-| `int` | 整数 | `42`, `-7` |
-| `float64` | 小数 | `3.14` |
-| `string` | 字符串 | `"hello"` |
-| `bool` | 布尔 | `true` / `false` |
-
-Go 提供多种整数类型，是为了满足网络协议、文件格式这类对字节数有精确要求的场景；现阶段统一使用 `int` 和 `float64`。
-
-## 整数 int：除法会截断
-
-写法和 2.1 相同：`var a int = 100` 显式声明，`b := -50` 短声明（整数默认推断为 int）。
-
-```go
-fmt.Println(7 / 2)    // 3   ← 两个整数相除，结果还是整数，小数直接截掉
-fmt.Println(7 % 2)    // 1   ← % 取余数
-
-fmt.Println(7.0 / 2)             // 3.5 ← 有浮点数参与，才是浮点除法
-fmt.Println(float64(7) / 2)      // 3.5 ← 显式转换
-```
-
-`%` 取余的常用场景：`n % 2 == 0` 判断偶数，2.3 的比较运算符中会用到。
-
-- **两个整数相除，结果还是整数**（向零截断）。想要 3.5，至少让一边是小数
-- `int` 在 64 位系统上是 64 位，范围约 ±922 亿亿，日常够用；只有文件格式、网络协议明确规定了字节数，才用 `int32`/`int64` 这类带位数的类型
-
-## 浮点数 float64：精度天生有误差
-
-写法：`pi := 3.14159`（小数默认推断为 float64）、`var half float64 = 0.5`（显式声明）。
-
-```go
-x, y := 0.1, 0.2
-fmt.Println(x + y)   // 0.30000000000000004
-```
-
-原因：计算机用二进制存小数，0.1 在二进制里是无限循环小数，存不精确。直接写字面量算式 `0.1 + 0.2` 时编译器会按任意精度精确算出 0.3 再转换，打印的是干净的 `0.3`，看不到误差，所以要用变量算出来的结果做演示。
-
-判断两个浮点数是否"相等"，用差值是否足够小代替（`math.Abs` 求绝对值，`1e-9` 是一个足够小的容差）：
-
-```go
-import "math"
-
-a, b := x+y, 0.3   // a 是变量运算的结果（带长尾），b 是字面量 0.3
-fmt.Println(a == b)                  // false
-fmt.Println(math.Abs(a-b) < 1e-9)    // true —— 浮点数比较的正确写法
-```
-
-三条规矩：
-
-- **不要用 `==` 直接比较浮点数**，用差值判断代替
-- **不要用浮点数存钱**：金额用"分"为单位的整数存，`980` 分而不是 `9.8` 元
-- 默认用 `float64`（精度高），`float32` 基本不用
-
-## 布尔 bool：只有 true 和 false
-
-```go
-var isDone bool = false
-ok := true
-```
-
-- 只有 `true` / `false`，**不能**用 0 和 1 代替
-- 条件判断必须是布尔值：`if 1 { }` 编译报错 `non-boolean condition`
-- Go 没有"非零就是真"的规则，判断非零就写 `if n != 0`
-
-## 字符串 string：三种引号不通用
-
-| 引号 | 名称 | 行为 |
+| 类型 | 说明 | 范围 |
 |------|------|------|
-| `"…"` | 普通字符串 | `\n` 等转义生效 |
-| `` `…` `` | 原始字符串 | 写什么是什么，可跨行 |
-| `'…'` | 字符（rune） | 只能装**单个**字符，不是字符串 |
+| `int8` | 8 位有符号整数 | `-128` 到 `127` |
+| `uint8`（别名 `byte`） | 8 位无符号整数 | `0` 到 `255` |
+| `int32`（别名 `rune`） | 32 位有符号整数 | `-2147483648` 到 `2147483647` |
+| `int64` | 64 位有符号整数 | `-9223372036854775808` 到 `9223372036854775807` |
+| `uint64` | 64 位无符号整数 | `0` 到 `18446744073709551615` |
 
 ```go
-s1 := "第一行\n第二行"      // 双引号：\n 转义成换行
-s2 := `原样输出，\n 不转义
-可以直接换行`               // 反引号：原始字符串，可跨行
-c := 'A'                   // 单引号：字符（rune 类型），不是字符串
-```
+package main
 
-### 拼接与长度
+import (
+	"fmt"
+	"math"
+)
 
-```go
-s := "hello"
-
-greeting := s + ", world"        // 拼接："hello, world"
-fmt.Println(len(s))              // 长度：5
-```
-
-注意：`len()` 数的是**字节数**，常用汉字在 UTF-8 编码里通常占 3 个字节（部分生僻字占 4 个字节）：
-
-```go
-fmt.Println(len("你好"))          // 6（字节数）
-fmt.Println(len([]rune("你好")))  // 2（字符数）
-```
-
-`byte` 就是 `uint8` 的别名，`rune` 就是 `int32` 的别名——用 `%T` 打印 `s[0]` 的类型会得到 `uint8`。
-
-`rune` 表示"一个字符"（不分中英文），`[]rune(s)` 把字符串拆成字符序列。用 `range` 遍历字符串时自动按字符切（`for range` 的完整语法见 2.4 节）：
-
-```go
-for _, ch := range "Go语言" {
-    fmt.Printf("%c ", ch)        // G o 语 言
+func main() {
+	var count int = 42
+	var ts int64 = 1700000000
+	var port uint16 = 8080
+	fmt.Println(count, ts, port)
+	fmt.Println("int8:", math.MinInt8, "~", math.MaxInt8)
+	fmt.Println("uint8:", 0, "~", math.MaxUint8)
+	fmt.Println("int32:", math.MinInt32, "~", math.MaxInt32)
+	fmt.Println("int64:", math.MinInt64, "~", math.MaxInt64)
+	fmt.Println("uint64:", uint64(0), "~", uint64(math.MaxUint64))
 }
 ```
 
-### 字符串不可变
+运行结果：
 
-```go
-s := "hello"
-s[0] = 'H'    // 编译报错：cannot assign to s[0]
+```text
+42 1700000000 8080
+int8: -128 ~ 127
+uint8: 0 ~ 255
+int32: -2147483648 ~ 2147483647
+int64: -9223372036854775808 ~ 9223372036854775807
+uint64: 0 ~ 18446744073709551615
 ```
 
-想"修改"只能整个重新赋值：`s = "Hello"`。
+`int` 和 `uint` 的位宽随平台变化（32 位系统 32 位，64 位系统 64 位）。
 
-两个提醒：
+## 知识点 2：浮点数（`float64` 与精度小坑）
 
-- Python 里 `'abc'` 和 `"abc"` 等价，Go 里**单引号只能装单个字符**，`'abc'` 报错 `more than one character in rune literal`
-- 写字符串一律用双引号；需要原样多行文本（如 JSON 模板、SQL）用反引号
-
-## fmt 格式化打印
-
-| 函数 | 行为 |
-|------|------|
-| `fmt.Println("你好", name)` | 逗号分隔参数，自动加空格和换行 |
-| `fmt.Printf("姓名：%s\n", name)` | 按占位符格式化，换行要自己写 `\n` |
-
-Printf 的核心是**占位符**：引号里写好模板，值按顺序填进对应位置，如 `fmt.Printf("姓名：%s，年龄：%d\n", name, age)` 中 `%s` 填 name、`%d` 填 age。
+带小数点的数字默认推断为 `float64`（精度更高，日常优先用它）。二进制无法精确存 `0.1` 等小数，因此不要用 `==` 直接比较浮点数，改用 `math.Abs(a-b) < 1e-9`；也**不要用浮点数存金额**（改用整数存“分”）。
 
 ```go
-name, age, pi := "小明", 18, 3.14159
+package main
 
-fmt.Println("你好", name)                       // 自动加空格和换行
-fmt.Printf("姓名：%s，年龄：%d\n", name, age)
-fmt.Printf("圆周率：%.2f\n", pi)                // 保留两位小数：3.14
-fmt.Printf("值是 %v，类型是 %T\n", age, age)     // 值是 18，类型是 int
-```
+import (
+	"fmt"
+	"math"
+)
 
-常用占位符：
-
-| 占位符 | 含义 |
-|-------|------|
-| `%v` | 万能，按默认格式打印任何值（不知道用啥就用它） |
-| `%d` | 整数 |
-| `%f` / `%.2f` | 浮点数 / 保留 2 位小数 |
-| `%s` | 字符串 |
-| `%t` | 布尔 |
-| `%T` | 打印值的**类型**（调试时常用） |
-| `%c` | 单个字符 |
-
-注意：占位符和值的**数量、类型对不上**时，Go 不会崩溃，而是在输出里写入 `%!d(string=abc)` 这类内容——看到输出里有 `%!`，回头检查 Printf 的参数。`go vet` 也能查出这类占位符错误。
-
-## 类型转换：必须显式
-
-已声明的不同类型变量之间，Go **没有任何隐式类型转换**——想换个类型，必须写明目标类型。例外：无类型常量不算"已声明的变量"，会跟着上下文类型走，如 `var f float64 = 1.5` 之后 `f + 1`、字面量 `7.0 / 2` 都没问题。语法是把**类型名当函数用**，如 `float64(a)`。
-
-int 和 float64 直接运算会编译报错：
-
-```go
-var a int = 10
-var b float64 = 3.5
-
-fmt.Println(a + b)            // ❌ mismatched types int and float64
-```
-
-转换后可以运算：
-
-```go
-fmt.Println(float64(a) + b)   // ✅ 13.5
-fmt.Println(a + int(b))       // ✅ 13（b 的小数被截断了）
-```
-
-### 数字和字符串互转：strconv
-
-注意：`string(数字)` 不是"数字转字符串"，而是"把数字当字符编码"：
-
-```go
-s := string(65)     // 得到的是 "A"，不是 "65"！（65 是字母 A 的编码）
-```
-
-互转用标准库 `strconv`：
-
-```go
-import "strconv"
-
-// 数字 → 字符串
-s := strconv.Itoa(123)          // "123"
-
-// 字符串 → 数字（可能失败——"abc" 转不成数字，所以有两个返回值）
-n, err := strconv.Atoi("456")   // n=456, err=nil
-if err != nil {
-    fmt.Println("转换失败：", err)
+func main() {
+	x, y := 0.1, 0.2
+	sum := x + y
+	fmt.Println("0.1 + 0.2 =", sum)
+	fmt.Println("直接 == 比较:", sum == 0.3)
+	fmt.Println("差值法比较:", math.Abs(sum-0.3) < 1e-9)
 }
 ```
 
-三点说明：
+运行结果：
 
-- `Itoa` = Integer to ASCII，`Atoi` = ASCII to Integer
-- 第二个返回值 `err` 是 Go 错误处理的标准设计，第四章专门讲，现阶段照此模板使用
-- 显式转换的好处：任何精度丢失都发生在亲手写的转换里，不会出现类型悄悄变、精度悄悄丢的问题
+```text
+0.1 + 0.2 = 0.30000000000000004
+直接 == 比较: false
+差值法比较: true
+```
 
-## 常用操作速查
+## 知识点 3：布尔（`bool`）
 
-| 需求 | 写法 |
-|------|------|
-| 整数 → 字符串 | `strconv.Itoa(123)` |
-| 字符串 → 整数 | `strconv.Atoi("456")` |
-| 浮点数比较 | `math.Abs(a-b) < 1e-9` |
-| 中文字符数 | `len([]rune(s))` |
-| 保留 n 位小数 | `%.2f` |
-| 查看类型 | `fmt.Printf("%T", x)` |
+`bool` 只有 `true` 和 `false`，零值为 `false`。不能用 `0` / `1` 代替，没有“非零即真”。（`fmt.Printf` 打印布尔用 `%t`，其余占位符见 1.3 节。）
 
-## 新手常见坑
+```go
+package main
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `mismatched types int and float64` | 不同类型不能直接运算，Go 没有隐式转换 | 用 `float64(x)` 显式转换 |
-| `non-boolean condition in if statement` | if 里塞了数字，Go 不认"非零为真" | 写成布尔表达式 `n != 0` |
-| `more than one character in rune literal` | 单引号里装了多个字符 | 字符串用双引号 |
-| `cannot assign to s[0]` | 字符串不可变 | 整个重新赋值 |
-| `7 / 2` 得 3 | 整数除法截断小数 | 让一边变成浮点数，如 `7.0 / 2` |
-| `len("你好")` 得 6 | len 数字节，中文一个字 3 字节 | 字符数用 `len([]rune(s))` |
-| `string(65)` 得 "A" | string(数字) 是按编码取字符 | 数字转字符串用 `strconv.Itoa` |
-| 输出里出现 `%!(...)` | Printf 占位符和参数对不上 | 检查占位符的数量与类型 |
+import "fmt"
 
-## 本节小结
+func main() {
+	var isDone bool
+	ok := true
+	fmt.Printf("isDone=%t ok=%t\n", isDone, ok)
+}
+```
 
-- 日常四大类型：`int`、`float64`、`string`、`bool`，其他的需要时再查
-- 整数除法截断小数；浮点数有精度误差，不要用 `==` 比、不要存钱
-- bool 只有 true/false，Go 不认"非零为真"
-- 双引号字符串、反引号原始字符串、单引号是字符——三种引号不通用
-- `len()` 数字节不数字符，中文字符数用 `len([]rune(s))`
-- **没有隐式类型转换**：`类型(值)` 手动转；数字↔字符串用 `strconv.Itoa` / `Atoi`
+运行结果：
+
+```text
+isDone=false ok=true
+```
+
+## 知识点 4：字符串（`string`）
+
+- 双引号 `"..."` 解析 `\n` 等转义；反引号 `` `...` `` 是原始字符串（raw string），转义不生效且可跨行。
+- 字符串**不可变（immutable）**，不能改某一位，只能重新赋值整个变量。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	s1 := "第一行\n第二行"
+	s2 := `原样输出，\n 不转义
+可以直接换行`
+	s3 := "hello"
+	s3 = "Hello" // 只能重新赋值整个字符串
+
+	fmt.Println(s1)
+	fmt.Println("---")
+	fmt.Println(s2)
+	fmt.Println("---")
+	fmt.Println(s3)
+}
+```
+
+运行结果：
+
+```text
+第一行
+第二行
+---
+原样输出，\n 不转义
+可以直接换行
+---
+Hello
+```
+
+## 知识点 5：`byte`、`rune` 与中文字符串
+
+单引号 `'...'` 表示单个字符（打印字符用 `%c`）：
+
+- `byte`（`uint8` 别名）表示 1 个字节；`rune`（`int32` 别名）表示 1 个 Unicode 码点（中英文通用）。
+- UTF-8 中英文占 1 字节、常用汉字占 3 字节。**`len(s)` 返回字节数**，求字符数用 `utf8.RuneCountInString(s)`。
+- 遍历含中文的字符串用 `for range`，自动按 `rune` 切分，下标是字节起始位置（详见 2.4 节）。
+
+```go
+package main
+
+import (
+	"fmt"
+	"unicode/utf8"
+)
+
+func main() {
+	var b byte = 'A'
+	var r rune = '中'
+	fmt.Printf("b: %c (%T), r: %c (%T)\n", b, b, r, r)
+
+	s := "Go语言"
+	fmt.Println("字节数 len:", len(s))
+	fmt.Println("字符数 RuneCount:", utf8.RuneCountInString(s))
+
+	// for range 按字符遍历（语法见 2.4 节）
+	for i, ch := range s {
+		fmt.Printf("字节位置=%d 字符=%c\n", i, ch)
+	}
+}
+```
+
+运行结果：
+
+```text
+b: A (uint8), r: 中 (int32)
+字节数 len: 8
+字符数 RuneCount: 4
+字节位置=0 字符=G
+字节位置=1 字符=o
+字节位置=2 字符=语
+字节位置=5 字符=言
+```
+
+## 知识点 6：显式类型转换
+
+已声明的不同类型变量之间**没有隐式转换**，必须写成 `目标类型(值)`（无类型常量如 `7.0 / 2` 会自动适配上下文）。
+
+:::warning
+`string(65)` 不是 `"65"`，而是把 `65` 当作 Unicode 码点得到 `"A"`。数字与字符串互转请用 `strconv`。
+:::
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	var a int = 10
+	var b float64 = 3.5
+
+	fmt.Println("float64(a) + b =", float64(a)+b)
+	fmt.Println("a + int(b) =", a+int(b)) // 小数部分被截断
+	fmt.Println("string(65) =", string(65))
+}
+```
+
+运行结果：
+
+```text
+float64(a) + b = 13.5
+a + int(b) = 13
+string(65) = A
+```
+
+## 知识点 7：字符串与数字互转（`strconv`）
+
+- 整数互转：`strconv.Itoa`（整数→字符串）、`strconv.Atoi`（字符串→整数）。
+- 浮点互转：`strconv.FormatFloat(f, 'f', 2, 64)`（普通小数格式、保留 2 位、`float64` 精度）、`strconv.ParseFloat(s, 64)`。
+- 字符串转数字可能失败，会返回第二个值 `err`（错误处理详见 4.3 节）。
+
+```go
+package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+func main() {
+	s1 := strconv.Itoa(123)
+	n, err := strconv.Atoi("456")
+	fmt.Printf("Itoa: %q, Atoi: %d (err=%v)\n", s1, n, err)
+
+	s2 := strconv.FormatFloat(3.14159, 'f', 2, 64)
+	f, err := strconv.ParseFloat("3.14", 64)
+	fmt.Printf("FormatFloat: %q, ParseFloat: %v (err=%v)\n", s2, f, err)
+
+	// 转换失败时会返回非 nil 的 error
+	_, err = strconv.Atoi("abc")
+	if err != nil {
+		fmt.Println("转换失败:", err)
+	}
+}
+```
+
+运行结果：
+
+```text
+Itoa: "123", Atoi: 456 (err=<nil>)
+FormatFloat: "3.14", ParseFloat: 3.14 (err=<nil>)
+转换失败: strconv.Atoi: parsing "abc": invalid syntax
+```
+
+## 常见错误
+
+**1. 不同类型直接运算**
+
+```go
+// ❌ a 是 int，b 是 float64
+fmt.Println(a + b)
+```
+
+```text
+invalid operation: a + b (mismatched types int and float64)
+```
+
+✅ 显式转换：`float64(a) + b` 或 `a + int(b)`。
+
+**2. 直接修改字符串的某一位**
+
+```go
+// ❌ 字符串不可变
+s := "hello"
+s[0] = 'H'
+```
+
+```text
+cannot assign to s[0] (neither addressable nor a map index expression)
+```
+
+✅ 重新赋值整个字符串：`s = "Hello"`。
+
+**3. 单引号里放多个字符**
+
+```go
+// ❌ 单引号只能装单个字符
+c := 'abc'
+```
+
+```text
+more than one character in rune literal
+```
+
+✅ 字符串用双引号 `"abc"`。
+
+**4. 在 `if` 里直接放数字**
+
+```go
+// ❌ Go 不认“非零即真”
+if 1 {
+	fmt.Println("ok")
+}
+```
+
+```text
+non-boolean condition in if statement
+```
+
+✅ 写成布尔表达式，如 `if n != 0`。
+
+## 小结
+
+- 整数常用 `int`、`int64`、`uint` 系列，范围常量在 `math` 包。
+- `float64` 有精度误差，比较用 `math.Abs(a-b) < 1e-9`，金额用整数存“分”。
+- `bool` 只有 `true`/`false`，没有“非零即真”。
+- 字符串不可变；反引号 `` `...` `` 写原始多行字符串；单引号 `'...'` 表示 `rune`。
+- `len(s)` 返回字节数，中文字符数用 `utf8.RuneCountInString(s)`，遍历用 `for range`。
+- 不同类型需显式转换；字符串与数字互转用 `strconv` 的 `Atoi`/`Itoa`/`ParseFloat`/`FormatFloat`。
+
+## 练习
+
+1. 对字符串 `"你好Go"` 分别打印字节数和字符数。
+2. 把 `"12.345"` 转成 `float64`，乘 `2` 后保留 2 位小数格式化成字符串打印。
+3. 用变量 `x := 0.2`、`y := 0.4`，分别用 `==` 和差值法判断 `x+y` 是否等于 `0.6`。
+
+<details>
+<summary>参考答案</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"unicode/utf8"
+)
+
+func main() {
+	// 1. 字节数与字符数
+	s := "你好Go"
+	fmt.Println(len(s), utf8.RuneCountInString(s))
+
+	// 2. 字符串与浮点数互转
+	f, err := strconv.ParseFloat("12.345", 64)
+	if err != nil {
+		fmt.Println("转换失败:", err)
+		return
+	}
+	fmt.Println(strconv.FormatFloat(f*2, 'f', 2, 64))
+
+	// 3. 浮点数比较
+	x, y := 0.2, 0.4
+	fmt.Println(x+y == 0.6, math.Abs((x+y)-0.6) < 1e-9)
+}
+```
+
+</details>

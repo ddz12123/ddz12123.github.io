@@ -1,72 +1,87 @@
 # 6.3 pip 与第三方库
 
-标准库之外，全世界的开发者还写了几十万个**第三方库**，免费供你使用——爬虫、数据分析、AI，几乎你能想到的功能都有现成的库。
+除了自带的标准库，开发者还发布了大量**第三方库**（爬虫、Excel、数据分析、AI 等）。`pip` 是 Python 自带的包管理工具，用来安装、卸载和查看它们。
 
-## pip：Python 的应用商店
-
-`pip` 是 Python 自带的包管理工具，负责下载安装第三方库。**在终端里**（不是 Python 交互模式里！）执行：
+## 常用命令（在系统终端执行）
 
 ```bash
-pip install requests        # 安装名为 requests 的库
-pip uninstall requests      # 卸载
-pip list                    # 查看已安装的所有库
-pip install requests==2.31.0   # 安装指定版本
+pip install requests            # 安装最新版
+pip install requests==2.31.0    # 安装指定版本
+pip install --upgrade requests  # 升级
+pip list                        # 查看已安装的库
+pip uninstall requests          # 卸载
 ```
 
-> 说明：Linux 上如果报 `externally-managed-environment`，说明系统 Python 被保护了：先按 6.4 节创建并激活虚拟环境，再安装。
+**两个最高频坑**：
 
-> 注意：新手高频错误：在 Python 交互模式（`>>>` 提示符）里输 `pip install`，会报 SyntaxError。pip 命令要在**系统终端**里执行。
+1. **不要在 `>>>` 交互模式里输 `pip install`**，会报 `SyntaxError`；要在 **系统终端** 里运行。
+2. **Windows 提示 `'pip' 不是内部或外部命令`，或装完仍报 `No module named`**：改用 `python -m pip` 前缀，确保使用的是当前 Python 自带的 pip：
 
-> **Windows 头号坑：提示 `'pip' 不是内部或外部命令`。**
->
-> 原因：pip 的路径没配进环境变量 PATH，或电脑装了多个 Python 互相打架。万能解法：用 `python -m pip install 库名` 代替 `pip install 库名`——意思是"用当前这个 Python 自带的 pip"，保证装到正确的地方。这招同时能避开下面"装了库却还报 No module named"的问题。
+```bash
+python -m pip install requests
+```
+
+> Linux 上若报 `externally-managed-environment`，说明系统禁止直接改全局 Python；先按下一节创建并激活虚拟环境再装库。
 
 ## 国内加速：换镜像源
 
-pip 默认从国外服务器下载，国内可能很慢。换成清华镜像源，一条命令永久生效：
+默认从国外下载可能很慢，用清华镜像源：
 
 ```bash
+# 方式 1：临时使用（只对当前命令生效）
+python -m pip install requests -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+# 方式 2：永久配置（推荐）
 python -m pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
-## 试装一个库：requests
+## 实战：安装并使用 requests
 
-`requests` 是最著名的网络请求库，用它三行代码就能访问网页：
+在终端安装：
 
 ```bash
-pip install requests
+python -m pip install requests
 ```
+
+新建 `demo.py` 在本地运行（需联网）：
 
 ```python
 import requests
 
 resp = requests.get("https://www.python.org")
-print(resp.status_code)     # 200 表示访问成功
-print(len(resp.text))       # 网页源代码的长度
+print(resp.status_code)   # 200 表示请求成功
+print(len(resp.text))     # 网页 HTML 长度
 ```
 
-## 值得知道的明星库
+预期输出（长度会随网页更新变化）：
+
+```text
+200
+51234
+```
+
+## 常用第三方库速查
 
 | 库名 | 用途 |
-|------|------|
-| requests | 网络请求（爬虫基础） |
-| pandas | 数据分析、处理 Excel/CSV |
-| openpyxl | 读写 Excel 文件 |
-| matplotlib | 画统计图表 |
-| pillow | 图片处理（安装名 `pillow`，代码里导入名是 `PIL`） |
-| pygame | 写 2D 小游戏 |
-| flask / django | 开发网站 |
+| --- | --- |
+| `requests` | 发 HTTP 请求、爬虫入门 |
+| `pandas` | 数据分析、处理 CSV / Excel |
+| `openpyxl` | 读写 Excel `.xlsx` 文件 |
+| `matplotlib` | 绘制折线图、柱状图等 |
+| `pillow` | 图片处理（安装名 `pillow`，代码里 `import PIL`） |
+| `fastapi` / `flask` / `django` | Web 后端与接口开发 |
 
-现在不需要学它们，等基础打牢、有了具体目标再学对应的库。
+用到哪个再装哪个，不用提前全装。
 
-## 遇到 "No module named xxx" 怎么办
+## 报错 `No module named 'xxx'` 怎么排查
 
-运行代码报 `ModuleNotFoundError: No module named 'requests'`，意思是**这个库没安装**，执行 `pip install 库名` 即可。
+1. 确认库有没有安装：`python -m pip list`；
+2. 没装就执行 `python -m pip install xxx`；
+3. 装了还报错，多半是电脑装了多个 Python（比如装到 A、用 B 运行）：统一用 `python -m pip install xxx` 安装，再用同一个 `python` 运行（VS Code 右下角可核对当前解释器）。
 
-如果安装了还报错，常见原因是电脑上有多个 Python，pip 装到了另一个 Python 里。最简单的排查：用 `python -m pip install 库名` 来安装，确保 pip 和运行代码的是同一个 Python。
+## 本节小结
 
-## 本章小结
-
-- `pip install 库名` 安装第三方库，命令在终端执行
-- 国内用户先换镜像源
-- `No module named xxx` = 缺库，装上即可
+- `pip` 命令在**系统终端**执行，不在 `>>>` 里执行
+- 推荐用 `python -m pip install 库名`，避开多版本 Python 和 PATH 问题
+- 国内下载慢就配清华镜像源
+- 遇到 `ModuleNotFoundError: No module named 'xxx'` 先检查库是否装在当前解释器里

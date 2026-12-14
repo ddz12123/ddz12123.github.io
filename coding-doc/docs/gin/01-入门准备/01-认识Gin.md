@@ -1,63 +1,96 @@
 # 1.1 认识 Gin
 
-Gin 是基于 Go 标准库 `net/http` 的 Web 框架，封装路由、参数读取、响应与校验。处理函数只写业务逻辑，公共处理由框架完成。
+Gin 是基于 Go 标准库 `net/http` 的轻量 Web 框架，帮你把**路由匹配、参数解析、JSON 序列化、参数校验和中间件**封装好，让你只专注写业务逻辑。
 
-## 一、手写 HTTP 服务要处理的事
+## 标准库 vs Gin 直观对比
 
-用标准库写 `GET /hello` 返回 JSON：
+实现同一个接口 `GET /users/42?lang=zh`，返回 JSON：
+
+**标准库写法**（路由解析、查询参数、响应头、JSON 编码都要自己写）：
 
 ```go
 package main
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
+	"strings"
 )
 
 func main() {
-	http.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+	http.HandleFunc("/users/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		id := strings.TrimPrefix(r.URL.Path, "/users/")
+		lang := r.URL.Query().Get("lang")
+		if lang == "" {
+			lang = "en"
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `{"message":"hello"}`)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"id":   id,
+			"lang": lang,
+		})
 	})
-	http.ListenAndServe(":8080", nil)
+	_ = http.ListenAndServe(":8080", nil)
 }
 ```
 
-| 要做的事 | 手写要处理的事 |
-|-----------|--------------|
-| 路由 | 每个路径对应哪个函数？`/users/42` 这种带参数的路径怎么匹配？ |
-| 读参数 | URL 查询参数、POST 表单、JSON 请求体，格式各不相同，要逐个解析 |
-| 回响应 | 每次都要设 `Content-Type`、写状态码、把数据转成 JSON 字符串 |
-| 校验参数 | 参数缺了、类型错了，要自己判断并回错误 |
-| 公共逻辑 | 登录鉴权、记日志、跨域头，每个接口都要重复写 |
+**Gin 写法**：
 
-## 二、Gin 是什么
+```go
+package main
 
-- 开源 Go Web 框架，官网与源码：<https://github.com/gin-gonic/gin>
-- 基于 `net/http`，是在标准库之上的一层封装。
-- 特点：**快**（路由性能是它出名的原因之一）、**简单**（核心 API 不多）、**生态熟**（大量中文教程和开源项目使用）。
+import "github.com/gin-gonic/gin"
 
-## 三、Gin 帮你做的事
+func main() {
+	r := gin.Default()
+	r.GET("/users/:id", func(c *gin.Context) {
+		c.JSON(200, gin.H{
+			"id":   c.Param("id"),
+			"lang": c.DefaultQuery("lang", "en"),
+		})
+	})
+	_ = r.Run(":8080")
+}
+```
 
-1. **路由**：`r.GET("/users/:id", ...)` 注册路由，`:id` 自动匹配路径参数。
-2. **读参数**：`c.Param("id")` 取路径参数，`c.Query("q")` 取查询参数，`c.ShouldBindJSON(&v)` 把 JSON 请求体读成结构体。
-3. **回响应**：`c.JSON(200, gin.H{"message": "hi"})` 完成状态码、Content-Type 与 JSON 序列化。
-4. **参数校验**：结构体标签 `binding:"required,min=2"` 自动校验，并指出出错字段。
-5. **中间件**：鉴权、日志、CORS 写一次、多处生效（见 4.1）。
+预期输出（请求 `GET http://localhost:8080/users/42?lang=zh`）：
 
-注意：Gin 不处理数据库与业务逻辑，数据库访问另行实现（如 GORM），业务正确性由处理函数保证。
+```json
+{"id":"42","lang":"zh"}
+```
 
-## 四、什么时候用 Gin，什么时候用标准库
+## Gin 核心能力一览
+
+| 模块 | Gin 写法 | 解决什么问题 |
+| --- | --- | --- |
+| 路由与分组 | `r.GET("/users/:id", ...)`、`r.Group("/api/v1")` | 区分 HTTP 方法、路径参数、前缀和整组鉴权 |
+| 参数读取 | `c.Param`、`c.Query`、`c.PostForm`、`c.FormFile` | 统一读 URL、表单、上传文件 |
+| 绑定与校验 | `c.ShouldBindJSON(&req)` + `binding:"required,min=2"` | 解析 JSON 到结构体并自动校验字段 |
+| 响应输出 | `c.JSON`、`c.String`、`c.File`、`c.Status` | 自动设置状态码、`Content-Type` 和序列化 |
+| 中间件 | `r.Use(...)`、`c.Next()`、`c.AbortWithStatusJSON` | 鉴权、日志、CORS、panic 恢复只写一次 |
+
+## Gin 不负责什么
+
+Gin 只负责 **HTTP 层**（收请求、验参数、发响应），以下能力需要自己搭配：
+
+- **数据库操作**：搭配 GORM（见 [GORM 教程](../../gorm/)）或 `sqlx` / `database/sql`
+- **认证签发（JWT/Session）**：自己写中间件或接入成熟库
+- **配置/日志/监控**：按项目规模搭配环境变量、`log/slog` 等
+
+## 选型建议
 
 | 场景 | 建议 |
-|------|------|
-| 简单接口服务、要快速上线、团队小 | Gin 很合适，本教程走的就是这条线 |
-| 只写一个极小的转发/健康检查服务 | 标准库也够，少一个依赖 |
-| 需要服务端渲染页面、template 功能多 | 可以用 Gin（它支持模板），但新手先学 JSON 接口 |
+| --- | --- |
+| JSON API 服务、管理后台、前后端分离 | **用 Gin**，开发快、生态成熟 |
+| 只有一个健康检查或极简代理 | 标准库 `net/http` 就够，少一个依赖 |
+| 需要完整依赖注入/微服务治理 | 可后续了解 Echo、Fiber、Kratos、Hertz 等 |
 
 ## 本节小结
 
-- Gin 是建在标准库之上的 Web 框架，处理路由、参数、响应、校验。
-- 框架不写业务，也不连数据库。
-- 前置：Go 基础与 HTTP 基础，不足时先看 [Go 教程](../../go/)。
+- Gin 封装在标准库 `net/http` 之上，接口签名和底层服务器仍完全兼容标准库。
+- 它只管 HTTP 路由、参数、校验、响应和中间件，不绑定数据库和业务结构。

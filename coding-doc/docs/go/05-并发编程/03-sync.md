@@ -1,274 +1,452 @@
 # 5.3 sync 与并发安全
 
-多个 goroutine 同时读写同一变量会产生**数据竞争**，结果随机出错；`sync` 包提供互斥锁、`Once`、`WaitGroup` 等同步原语来消除竞争。
+> 一句话：学会识别数据竞争，并用 `sync.Mutex`、`RWMutex`、`WaitGroup`、`Once` 和 `atomic` 安全地保护共享数据。
 
-## 数据竞争：1000 次自增，结果不到 1000
+## 知识点 1：数据竞争
 
-```go
-package main
-
-import (
-    "fmt"
-    "sync"
-)
-
-func main() {
-    counter := 0
-    var wg sync.WaitGroup
-
-    // 1000 个 goroutine，每个把 counter 加 1
-    for i := 0; i < 1000; i++ {
-        wg.Add(1)
-        go func() {
-            defer wg.Done()
-            counter++
-        }()
-    }
-
-    wg.Wait()
-    fmt.Println(counter)    // 期望 1000，实际可能是 947、982……每次都不一样
-}
-```
-
-**数据竞争（data race）：多个 goroutine 同时读写同一个变量，且没有任何保护。**
-
-原因是 `counter++` 不是一步，而是**读取 → 加 1 → 写回**三步。两个 goroutine 交错执行时：
-
-```text
-goroutine A：读到 5
-goroutine B：读到 5        ← 也读到 5，A 的写回还没发生
-goroutine A：写回 6
-goroutine B：写回 6        ← 覆盖了 A 的结果：两次 ++ 只加了 1
-```
-
-| 特点 | 说明 |
-|------|------|
-| 不一定每次出现 | 是否出错取决于调度时机 |
-| 难以复现 | 测试通过不代表没有问题 |
-| 后果隐蔽 | 程序不崩溃，只是结果错误 |
-
-## 用 -race 检测数据竞争
-
-Go 内置竞态检测器，运行时加 `-race` 参数即可自动检测：
-
-```bash
-go run -race main.go
-```
-
-对上面的程序，它会输出：
-
-```text
-==================
-WARNING: DATA RACE
-Write at 0x00c00001c0a8 by goroutine 8:
-  ...
-Previous write at 0x00c00001c0a8 by goroutine 7:
-  ...
-==================
-```
-
-规则：**写了并发代码，就用 `-race` 跑一遍。**
-
-## Mutex 互斥锁
-
-**Mutex（互斥锁）保证同一时刻只有一个 goroutine 进入临界区**；临界区是 `Lock()` 与 `Unlock()` 之间的代码。
-
-| 方法 | 作用 |
-|------|------|
-| `mu.Lock()` | 上锁；锁被占用则排队等待 |
-| `mu.Unlock()` | 解锁，放行下一个 |
-| `defer mu.Unlock()` | 标准写法：任何退出路径都会解锁 |
-
-用 Mutex 修复计数器：
+多个 goroutine 同时读写同一个变量、且没有任何保护，就会发生**数据竞争（data race）**。下面的程序开了 1000 个 goroutine 各做一次 `counter++`，结果却往往小于 1000：
 
 ```go
 package main
 
 import (
-    "fmt"
-    "sync"
+	"fmt"
+	"sync"
 )
 
 func main() {
-    counter := 0
-    var mu sync.Mutex
-    var wg sync.WaitGroup
+	counter := 0
+	var wg sync.WaitGroup
 
-    for i := 0; i < 1000; i++ {
-        wg.Add(1)
-        go func() {
-            defer wg.Done()
-            mu.Lock()         // 上锁：别人锁着就排队等
-            counter++         // 同一时刻只有一个 goroutine 能执行这里
-            mu.Unlock()       // 解锁：让下一个进来
-        }()
-    }
+	for i := 0; i < 1000; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			counter++ // 多个 goroutine 同时读写，存在数据竞争
+		}()
+	}
 
-    wg.Wait()
-    fmt.Println(counter)      // 稳定输出 1000
+	wg.Wait()
+	fmt.Println("counter:", counter)
 }
 ```
 
-惯用封装是把锁和数据放进同一个结构体：
+连续运行 5 次的结果（每次都不同）：
+
+```text
+counter: 903
+counter: 976
+counter: 975
+counter: 996
+counter: 990
+```
+
+原因是 `counter++` 并非一步完成，而是“读取 → 加 1 → 写回”三步；两个 goroutine 同时读到旧值再各自写回，就会互相覆盖，丢失一次计数。
+
+:::tip
+Go 提供竞态检测器 `go run -race main.go`（或 `go test -race`），需要启用 CGO 并安装 C 编译器 `gcc`。在当前这台未安装 `gcc` 的 Windows 环境下直接运行会报错：`cgo: C compiler "gcc" not found: exec: "gcc": executable file not found in %PATH%`。装好 `gcc`（或使用 Linux/macOS 环境）后，写完并发代码建议都用 `-race` 跑一遍。
+:::
+
+## 知识点 2：sync.Mutex 互斥锁
+
+`sync.Mutex`（互斥锁）保证同一时刻只有一个 goroutine 进入 `Lock()` 和 `Unlock()` 之间的代码（称为**临界区**）。惯用写法是把锁和数据放进同一个结构体，方法使用指针接收者，并在 `Lock()` 下一行立刻写 `defer mu.Unlock()`。
 
 ```go
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
 type SafeCounter struct {
-    mu    sync.Mutex
-    count int
+	mu    sync.Mutex
+	count int
 }
 
 func (c *SafeCounter) Inc() {
-    c.mu.Lock()
-    defer c.mu.Unlock()      // defer 解锁，中途 return 或 panic 都不会忘
-    c.count++
+	c.mu.Lock()
+	defer c.mu.Unlock() // 函数结束时一定解锁
+	c.count++
 }
 
 func (c *SafeCounter) Value() int {
-    c.mu.Lock()
-    defer c.mu.Unlock()
-    return c.count
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.count
+}
+
+func main() {
+	var c SafeCounter
+	var wg sync.WaitGroup
+
+	for i := 0; i < 1000; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c.Inc()
+		}()
+	}
+
+	wg.Wait()
+	fmt.Println("counter:", c.Value())
 }
 ```
 
-- `mu.Lock()` 的下一行就写 `defer mu.Unlock()`：任何一条路径忘了 Unlock，后面所有 goroutine 都会排队等锁，全程序死锁
-- 含锁的结构体**一律传指针**：传值会拷贝出一个无效的锁
-- 读多写少可用 `sync.RWMutex`（读写锁，允许多个读者同时进入），了解即可
+运行结果（每次都稳定）：
 
-## 用 channel 把变量圈给一个 goroutine
+```text
+counter: 1000
+```
 
-另一种解法是让计数工作只由**一个** goroutine 负责，其他 goroutine 只通过 channel 发通知，不碰共享变量：
+## 知识点 3：sync.RWMutex 读写锁
+
+读多写少时可用 `sync.RWMutex`：多个 goroutine 可以同时持有读锁（`RLock`/`RUnlock`），写锁（`Lock`/`Unlock`）则独占访问。
 
 ```go
 package main
 
 import (
-    "fmt"
-    "sync"
+	"fmt"
+	"sync"
+)
+
+type SafeCache struct {
+	mu   sync.RWMutex
+	data map[string]string
+}
+
+func (c *SafeCache) Set(k, v string) {
+	c.mu.Lock() // 写锁：独占访问
+	defer c.mu.Unlock()
+	c.data[k] = v
+}
+
+func (c *SafeCache) Get(k string) string {
+	c.mu.RLock() // 读锁：多个 goroutine 可同时读
+	defer c.mu.RUnlock()
+	return c.data[k]
+}
+
+func main() {
+	cache := &SafeCache{data: make(map[string]string)}
+	cache.Set("lang", "Go")
+
+	var wg sync.WaitGroup
+	out := make([]string, 3)
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			out[i] = cache.Get("lang")
+		}()
+	}
+	wg.Wait()
+	fmt.Println(out)
+}
+```
+
+运行结果：
+
+```text
+[Go Go Go]
+```
+
+## 知识点 4：sync.WaitGroup 等待一组任务
+
+`sync.WaitGroup` 用来等一组 goroutine 全部结束：`go` 之前 `Add(1)`，任务内 `defer Done()`，主流程 `Wait()`（详见 5.1）。
+
+```go
+package main
+
+import (
+	"fmt"
+	"sync"
 )
 
 func main() {
-    ch := make(chan int)
-    done := make(chan int)
-    var wg sync.WaitGroup
+	var wg sync.WaitGroup
+	results := make([]int, 3)
 
-    // 唯一的计数者
-    go func() {
-        counter := 0
-        for range ch {
-            counter++         // 只有这一个 goroutine 碰 counter，无竞争
-        }
-        done <- counter
-    }()
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i] = (i + 1) * (i + 1)
+		}()
+	}
 
-    for i := 0; i < 1000; i++ {
-        wg.Add(1)
-        go func() {
-            defer wg.Done()
-            ch <- 1           // 只发消息，不碰共享变量
-        }()
-    }
-
-    wg.Wait()
-    close(ch)
-    fmt.Println(<-done)       // 1000
+	wg.Wait()
+	fmt.Println(results)
 }
 ```
 
-Mutex 还是 channel：
+运行结果：
 
-| 场景 | 建议 |
-|------|------|
-| 保护一个简单的共享状态（计数器、缓存 map） | Mutex，简单直接 |
-| 传递数据、任务分发、结果收集 | channel |
-| 等一组 goroutine 结束 | WaitGroup |
+```text
+[1 4 9]
+```
 
-不必教条，Go 官方的建议是：**哪个更简单清晰就用哪个**。
+Go 1.25+ 也可以用 `wg.Go(func() { ... })` 简化 `Add(1)` + `go` + `defer Done()`。
 
-## sync.Once：只执行一次
+## 知识点 5：sync.Once 只执行一次
 
-`once.Do(f)` 保证 f 只被执行一次：第一个调用的 goroutine 真正跑函数体，其余 goroutine 在这一行等它跑完，然后直接跳过。
-
-5 个 goroutine 同时获取配置，观察"加载配置"打印几次：
+`once.Do(f)` 保证无论多少 goroutine 同时调用，`f` 只执行一次，其余 goroutine 会等它跑完再继续。适合加载配置、初始化全局资源等场景。
 
 ```go
 package main
 
 import (
-    "fmt"
-    "sync"
+	"fmt"
+	"sync"
 )
 
 var (
-    once   sync.Once
-    config string
+	once   sync.Once
+	config string
 )
 
 func getConfig() string {
-    once.Do(func() {           // 5 个 goroutine 同时到这，只有第一个真正执行
-        config = "数据库连接配置"
-        fmt.Println("加载配置")  // 只会打印一次
-    })
-    return config
+	once.Do(func() {
+		config = "prod-db"
+		fmt.Println("加载配置") // 只执行一次
+	})
+	return config
 }
 
 func main() {
-    var wg sync.WaitGroup
-    for i := 1; i <= 5; i++ {
-        wg.Add(1)
-        go func(id int) {
-            defer wg.Done()
-            fmt.Printf("goroutine %d 拿到配置：%s\n", id, getConfig())
-        }(i)
-    }
-    wg.Wait()
+	var wg sync.WaitGroup
+	got := make([]string, 5)
+
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got[i] = getConfig()
+		}()
+	}
+
+	wg.Wait()
+	fmt.Println(got)
 }
 ```
 
-输出（后五行顺序随机）：
+运行结果：
 
 ```text
 加载配置
-goroutine 3 拿到配置：数据库连接配置
-goroutine 1 拿到配置：数据库连接配置
-goroutine 5 拿到配置：数据库连接配置
-goroutine 2 拿到配置：数据库连接配置
-goroutine 4 拿到配置：数据库连接配置
+[prod-db prod-db prod-db prod-db prod-db]
 ```
 
-"加载配置"只出现一次，且一定在所有"拿到配置"之前。典型场景是全局初始化（加载配置、建立连接）。
+## 知识点 6：sync/atomic 与其他常用工具
 
-## 并发编程的几条规矩
+只保护单个整数或布尔标志时，用 `sync/atomic` 包里的原子类型（如 Go 1.19+ 的 `atomic.Int64`）比锁更轻量：
 
-1. **能不共享就不共享**：没有共享变量就没有竞争
-2. **共享了就加锁**，或改用 channel
-3. **map 不是并发安全的**：多 goroutine 同时写 map 会触发不可 recover 的 `fatal error: concurrent map writes`（运行时直接终止进程，不是普通 panic），必须加锁
-4. **写完并发代码必跑 `-race`**
-5. **goroutine 不是越多越好**：CPU 密集任务开太多反而慢；IO 密集任务适合大量 goroutine，但要控制上限（工作池模式）
+```go
+package main
 
-## 常用操作速查
+import (
+	"fmt"
+	"sync"
+	"sync/atomic"
+)
 
-| 需求 | 写法 |
-|------|------|
-| 互斥保护共享变量 | `mu.Lock()` → 临界区 → `defer mu.Unlock()` |
-| 锁 + 数据封装 | struct 内嵌 `sync.Mutex`，方法接收者用指针 |
-| 检测数据竞争 | `go run -race main.go` / `go test -race` |
-| 只执行一次 | `once.Do(func() { … })` |
-| 读多写少 | `sync.RWMutex` |
-| 等一组 goroutine 结束 | `sync.WaitGroup` |
+func main() {
+	var counter atomic.Int64 // Go 1.19+ 提供的原子整数类型
+	var wg sync.WaitGroup
 
-## 新手常见坑
+	for i := 0; i < 1000; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			counter.Add(1) // 原子加 1，无需加锁
+		}()
+	}
 
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `fatal error: concurrent map writes` | 多个 goroutine 同时写一个 map，运行时直接崩溃退出 | map 不是并发安全的：写操作用 Mutex 保护，或让单个 goroutine 独占 map |
-| `fatal error: all goroutines are asleep - deadlock!` | 忘了 Unlock（或某条路径绕过了 Unlock），所有 goroutine 排队等锁 | `mu.Lock()` 下一行就写 `defer mu.Unlock()` |
-| `WARNING: DATA RACE`（`go run -race` 的输出） | 两个 goroutine 在无保护地同时读写同一处内存 | 按警告指出的变量和行号，加锁或改用 channel |
-| `go vet` 警告 `passes lock by value` | 含 Mutex 的结构体被**拷贝**了一份，拷贝出来的锁形同虚设 | 含锁结构体一律传指针 `&s`，方法接收者用 `func (s *SafeMap)` |
-| `-race` 没报错，上线还是偶发出错 | 竞态检测器只能发现**运行时实际发生**的竞争 | 测试要真实跑并发路径；没执行到的代码它检测不到 |
+	wg.Wait()
+	fmt.Println("counter:", counter.Load())
+}
+```
 
-## 本节小结
+运行结果：
 
-- 并发读写共享变量 = 数据竞争：结果随机、难复现；`go run -race` / `go test -race` 是并发代码的必跑检查
-- Mutex 三板斧：`Lock()` → 临界区 → `defer Unlock()`；锁和数据封装进同一个结构体，含锁结构体一律传指针
-- map 不是并发安全的，并发写直接 `fatal error: concurrent map writes`
-- 选型：保护共享状态用 Mutex，传递数据/任务用 channel，等一组结束用 WaitGroup
+```text
+counter: 1000
+```
+
+`sync` 包里另外两个了解即可的工具：
+
+- `sync.Map`：自带并发安全的 map，适合读多写少、键相对稳定的场景；一般场景用普通 map 配 `Mutex`/`RWMutex` 更直观且有类型安全。
+- `sync.Pool`：临时对象复用池，用于减少频繁分配和 GC 压力，注意里面的对象随时可能被回收。
+
+选型经验：保护共享状态用 `Mutex`/`atomic`，传递数据或任务用 `channel`（5.2），等一组任务结束用 `WaitGroup`。
+
+## 常见错误
+
+**1. 复制 Mutex（含锁结构体按值传递）**
+
+```go
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+type Counter struct {
+	mu    sync.Mutex
+	count int
+}
+
+func inc(c Counter) { // 按值传递，复制了一把新锁
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.count++
+}
+
+func main() {
+	var c Counter
+	inc(c)
+	fmt.Println(c.count)
+}
+```
+
+`go vet` 会直接报警（复制后两把锁各锁各的，完全失效）：
+
+```text
+inc passes lock by value: command-line-arguments.Counter contains sync.Mutex
+call of inc copies lock value: command-line-arguments.Counter contains sync.Mutex
+```
+
+✅ 含锁结构体一律传指针 `func inc(c *Counter)`，方法也用指针接收者。
+
+**2. 忘记调用 Unlock 导致死锁**
+
+```go
+package main
+
+import "sync"
+
+func main() {
+	var mu sync.Mutex
+	mu.Lock()
+	// 忘记调用 mu.Unlock()
+	mu.Lock() // 再次加锁，永久阻塞
+}
+```
+
+```text
+fatal error: all goroutines are asleep - deadlock!
+goroutine 1 [sync.Mutex.Lock]:
+```
+
+✅ `Lock()` 下一行紧跟 `defer mu.Unlock()`，避免提前 `return` 或 `panic` 漏解锁。
+
+**3. 并发写普通 map**
+
+```go
+package main
+
+import "sync"
+
+func main() {
+	m := make(map[int]int)
+	var wg sync.WaitGroup
+
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				m[j] = j // 并发写普通 map
+			}
+		}()
+	}
+	wg.Wait()
+}
+```
+
+```text
+fatal error: concurrent map writes
+```
+
+注意这是不可 `recover` 的致命错误，程序会直接退出。✅ 并发读写普通 map 必须加 `Mutex`/`RWMutex`，或改由单个 goroutine 独占操作。
+
+## 小结
+
+- 并发无保护读写同一变量会产生数据竞争，结果随机且难以复现；装有 `gcc` 的环境可用 `go run -race` 检测
+- `sync.Mutex` 保护临界区，推荐和被保护数据放进同一结构体，并用 `defer mu.Unlock()`
+- 读多写少可用 `sync.RWMutex`；只执行一次用 `sync.Once`；简单计数用 `atomic.Int64`
+- 含锁结构体一律传指针，不要复制 Mutex
+- 普通 `map` 不是并发安全的，并发写会触发 `fatal error: concurrent map writes`
+
+## 练习
+
+1. 用 `sync.Mutex` 保护一个 `map[int]int`，启动 10 个 goroutine 分别写入 `m[i] = i * i`（`i` 从 1 到 10），等待完成后打印元素个数和所有值的总和（`10`、`385`）。
+2. 用 `atomic.Int64` 启动 10 个 goroutine 分别累加 `1` 到 `10`，打印总和（`55`）。
+
+<details>
+<summary>参考答案</summary>
+
+练习 1：
+
+```go
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func main() {
+	var mu sync.Mutex
+	m := make(map[int]int)
+	var wg sync.WaitGroup
+
+	for i := 1; i <= 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			mu.Lock()
+			defer mu.Unlock()
+			m[i] = i * i
+		}()
+	}
+	wg.Wait()
+
+	sum := 0
+	for _, v := range m {
+		sum += v
+	}
+	fmt.Println("数量：", len(m), "总和：", sum)
+}
+```
+
+练习 2：
+
+```go
+package main
+
+import (
+	"fmt"
+	"sync"
+	"sync/atomic"
+)
+
+func main() {
+	var total atomic.Int64
+	var wg sync.WaitGroup
+
+	for i := 1; i <= 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			total.Add(int64(i))
+		}()
+	}
+	wg.Wait()
+	fmt.Println("总和：", total.Load())
+}
+```
+
+</details>

@@ -1,224 +1,358 @@
 # 2.1 变量与常量
 
-变量是给一块存储数据的内存起的名字；常量是声明时定死、之后不可修改的值。
+> 一句话：学会用 `var`、`:=` 和 `const` 定义变量与常量，掌握零值、多变量赋值、`iota` 与命名规则。
 
-## 声明变量的四种写法
+## 知识点 1：声明变量（`var` 与 `:=`）
 
-**类型写在变量名后面**，如 `var age int`。不赋值时变量自动是零值（见下文"零值"）。
+变量是给存数据的位置起的名字，Go 里**类型写在变量名后面**。常用三种写法：
 
-| 写法 | 含义 | 适用场景 |
-|------|------|---------|
-| `var age int` | 声明，值为零值 | 暂时没有初始值 |
-| `var age = 18` | 声明并初始化，类型自动推断 | 包级别、有初始值 |
-| `var name string = "小明"` | 声明并初始化，显式写类型 | 少用 |
-| `age := 18` | 短声明，一步完成声明 + 赋值 | 函数内首选 |
-
-```go
-var age int        // 声明一个整数变量 age，此时值为 0
-age = 18           // 赋值
-
-var name = "小明"       // 自动推断为 string
-var pi = 3.14          // 自动推断为 float64（带小数点默认是 float64）
-
-city := "北京"          // 短声明：函数内连 var 都不写
-```
-
-短声明 `age := 18` 等价于 `var age int` 再 `age = 18`；初始值 18 是整数，age 的类型自动定为 int。
-
-## 短声明只能在函数内使用
-
-函数外（包级别）必须用 `var`：
+- `var age int`：只声明不赋值，值为该类型的零值。
+- `var score = 95.5`：声明并初始化，类型自动推断（小数默认推断为 `float64`）。
+- `city := "北京"`：短声明（省略 `var` 和类型），函数内首选。
 
 ```go
 package main
 
 import "fmt"
 
-var global = "我是包级变量，只能用 var"   // 函数外不能用 :=
+var appName = "记账本"
 
 func main() {
-    local := "我是局部变量，用 := 最方便"
-    fmt.Println(global, local)
+	var age int
+	age = 18
+
+	var score = 95.5
+	var active bool = true
+	city := "北京"
+
+	fmt.Println(appName, age, score, active, city)
+	fmt.Printf("%T %T %T %T\n", age, score, active, city)
 }
 ```
 
-输出：
+运行结果：
 
 ```text
-我是包级变量，只能用 var 我是局部变量，用 := 最方便
+记账本 18 95.5 true 北京
+int float64 bool string
 ```
 
-两个注意点：
+## 知识点 2：短声明的限制
 
-- `:=` 左边至少要有一个**新**变量。同一作用域里可以再用 `:=` 给已有变量赋值，但必须同时带至少一个新变量：`x, y := 2, 3`（x 已存在、y 是新的）合法；左边全是旧变量（如单独一句 `x := 2`）报 `no new variables on left side of :=`。嵌套作用域（如 if 块里）用 `:=` 声明同名变量是新建局部变量并遮蔽外层，那是另一回事
-- `var pi = 3.14` 推断为 `float64`，Go 的小数默认就是 `float64`
-
-## 三种声明方式怎么选
-
-| 场景 | 推荐写法 |
-|------|---------|
-| 函数内，有初始值 | `x := 10` |
-| 函数内，暂时没有初始值 | `var x int` |
-| 函数外（包级别） | `var x = 10` |
-
-## 静态类型：类型定了就不能变
-
-Go 中**每个变量的类型在声明时就固定了**，之后只能赋同类型的值：
+- **只能在函数内使用**；函数外（包级别）必须用 `var`。
+- 同一作用域再用 `:=` 时，左边**至少要有一个新变量**；全是已有变量时改用 `=`。
+- 在更内层代码块（如 `if` 块，见 2.4 节）里对同名变量用 `:=`，会新建局部变量遮蔽（shadow）外层变量，不会改外层的值。
 
 ```go
-x := 10        // x 从此就是 int
-x = 20         // ✅ 还是 int，没问题
+package main
+
+import "fmt"
+
+var global = "包级变量必须用 var"
+
+func main() {
+	a, b := 1, 2
+	// a 已存在，但 c 是新变量，所以 := 合法
+	a, c := 10, 3
+	fmt.Println(global)
+	fmt.Println(a, b, c)
+
+	if true {
+		// 内部作用域同名变量会遮蔽外层 a，不会修改外层
+		a := 99
+		fmt.Println("内部 a:", a)
+	}
+	fmt.Println("外部 a:", a)
+}
 ```
 
-下面这行编译报错：
+运行结果：
+
+```text
+包级变量必须用 var
+10 2 3
+内部 a: 99
+外部 a: 10
+```
+
+## 知识点 3：静态类型
+
+Go 是静态类型（static typing，变量类型在编译前就确定）语言：类型一旦确定就不能更改，只能赋同类型的值，写错会在编译阶段报错。
 
 ```go
-// ❌ cannot use "hello" (untyped string constant) as int value
+package main
+
+import "fmt"
+
+func main() {
+	x := 10
+	x = 20
+	fmt.Printf("x = %d, 类型 = %T\n", x, x)
+}
+```
+
+运行结果：
+
+```text
+x = 20, 类型 = int
+```
+
+## 知识点 4：零值
+
+只声明不赋值时，Go 自动赋予零值（zero value，默认值）：数字 `0`、布尔 `false`、字符串 `""`，指针/切片/map 等引用类型为 `nil`（第三章讲）。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	var i int
+	var f float64
+	var b bool
+	var s string
+
+	fmt.Printf("i=%d f=%v b=%t s=%q\n", i, f, b, s)
+}
+```
+
+运行结果：
+
+```text
+i=0 f=0 b=false s=""
+```
+
+:::note
+零值安全不代表所有零值都能直接写入。例如 `var m map[string]int` 的零值是 `nil`，直接写 `m["x"] = 1` 会运行时崩溃（panic），详见 3.2 节。
+:::
+
+## 知识点 5：多变量声明、交换与 `_` 忽略值
+
+- 可一行声明或赋值多个变量，也支持 `a, b = b, a` 直接交换（先算完右边，再同时写回左边）。
+- 接收多返回值（见 2.5 节）时，不需要的值用空白标识符（blank identifier）`_` 忽略。
+
+```go
+package main
+
+import "fmt"
+
+// 返回两个数（函数定义见 2.5 节）
+func divMod(a, b int) (int, int) {
+	return a / b, a % b
+}
+
+func main() {
+	var x, y int = 10, 20
+	a, b := 1, 2
+	a, b = b, a // 交换两个变量
+
+	q, _ := divMod(17, 5) // 用 _ 忽略不需要的余数
+	fmt.Println(x, y)
+	fmt.Println(a, b)
+	fmt.Println("商:", q)
+}
+```
+
+运行结果：
+
+```text
+10 20
+2 1
+商: 3
+```
+
+## 知识点 6：常量（`const`）
+
+常量只能是布尔、数字或字符串，值必须在编译期确定，声明后不可修改；多个常量用 `const (...)` 批量声明。
+
+```go
+package main
+
+import "fmt"
+
+const Pi = 3.14159
+
+const (
+	StatusOK       = 200
+	StatusNotFound = 404
+)
+
+func main() {
+	const greeting = "你好"
+	fmt.Println(Pi, StatusOK, StatusNotFound, greeting)
+}
+```
+
+运行结果：
+
+```text
+3.14159 200 404 你好
+```
+
+试图修改常量（如 `Pi = 3.1415`）会编译报错：`cannot assign to Pi (neither addressable nor a map index expression)`。
+
+## 知识点 7：`iota` 自动递增枚举
+
+`iota` 只在 `const` 块内有效，从 `0` 开始每行加 `1`（空行和注释不计数）；省略表达式时沿用上一行。用 `_` 可跳过值，也可配合表达式生成序列。
+
+```go
+package main
+
+import "fmt"
+
+const (
+	Sunday    = iota // 0
+	_                // 跳过 1
+	Tuesday          // 2
+	Wednesday        // 3
+)
+
+const (
+	_  = iota             // 跳过 0
+	KB = 1 << (10 * iota) // 左移运算见 2.3 节
+	MB
+	GB
+)
+
+func main() {
+	fmt.Println(Sunday, Tuesday, Wednesday)
+	fmt.Println(KB, MB, GB)
+}
+```
+
+运行结果：
+
+```text
+0 2 3
+1024 1048576 1073741824
+```
+
+## 知识点 8：命名规范与可见性
+
+- 推荐驼峰命名（camelCase）：如 `userName`、`retryLimit`，不用下划线 `user_name`。
+- 没有 `public` / `private` 关键字（详见 6.1 节）：**首字母大写**对外公开，**首字母小写**仅本包可见。
+
+```go
+package main
+
+import "fmt"
+
+var AppVersion = "1.0.0" // 首字母大写：其他包可访问
+var retryLimit = 3       // 首字母小写：仅本包可访问
+
+func main() {
+	userName := "小明" // 驼峰命名
+	fmt.Println(AppVersion, retryLimit, userName)
+}
+```
+
+运行结果：
+
+```text
+1.0.0 3 小明
+```
+
+## 常见错误
+
+**1. 在函数外使用 `:=`**
+
+```go
+// ❌ 函数外（包级别）
+x := 10
+```
+
+```text
+syntax error: non-declaration statement outside function body
+```
+
+✅ 包级别改为 `var x = 10`。
+
+**2. 变量声明了未使用**
+
+```go
+// ❌ 声明后没用
+x := 10
+```
+
+```text
+declared and not used: x
+```
+
+✅ 删除变量，或临时写 `_ = x`。
+
+**3. `:=` 左边没有新变量**
+
+```go
+// ❌ x 已经声明过
+x := 10
+x := 20
+```
+
+```text
+no new variables on left side of :=
+```
+
+✅ 重新赋值用 `=`，即 `x = 20`。
+
+**4. 给变量赋不同类型的值**
+
+```go
+// ❌ x 已固定为 int
+x := 10
 x = "hello"
 ```
 
-- 一个变量不能一会儿装数字、一会儿装字符串（与 Python/JavaScript 等动态语言不同）
-- 类型用错在**编译期**就被抓住，而不是等程序运行才出错
-
-## 零值：声明不赋值时的默认值
-
-声明变量不赋值时，Go **自动给一个零值**，不存在"未初始化"的变量：
-
-| 类型 | 零值 |
-|------|-----|
-| 数字类型 | `0` |
-| 布尔 | `false` |
-| 字符串 | `""` |
-| 指针、切片、map 等 | `nil`（第三章见） |
-
-```go
-var i int       // 0
-var f float64   // 0.0
-var b bool      // false
-var s string    // ""（空字符串）
-
-fmt.Println(i, f, b, s)
-```
-
-输出：
-
 ```text
-0 0 false 
+cannot use "hello" (untyped string constant) as int value in assignment
 ```
 
-空字符串打印出来不可见，所以末尾看起来只有三个值。
+✅ 保持类型一致（如 `x = 20`），或另起一个 `string` 变量。
 
-> "零值可用"意味着声明即安全，不会读到未初始化的数据。但有零值不等于什么都能直接用：`var m map[string]int` 后直接 `m["x"] = 1` 会 panic（nil map 不能写入，要先 `make`，第三章详讲）；指针为 nil 时解引用也会 panic。
+## 小结
 
-## 一次声明多个变量
+- 函数内有初值用 `:=`，暂不赋值用 `var x int`，函数外必须用 `var`。
+- Go 是静态类型语言，变量类型定好后不能变，声明了必须使用。
+- 未赋值的变量自动得到零值（`0` / `false` / `""` / `nil`）。
+- 多变量可一次声明或用 `a, b = b, a` 交换，不要的值用 `_` 忽略。
+- `const` 定义编译期常量，`iota` 从 `0` 递增，支持 `_` 跳值与表达式。
+- 命名用驼峰；首字母大写对外公开，小写仅本包可见。
 
-```go
-var x, y int = 10, 20    // 同类型批量声明
-a, b := 1, "hello"       // 不同类型也行
-```
+## 练习
 
-多重赋值还可一行交换两个变量：先同时算好右边的值，再同时写回左边。
+1. 声明 `name`（显式 `string`，值为 `"小红"`）、`age`（短声明，`20`）、`score`（`float64`，不赋初值），用 `Printf` 打印。
+2. 定义 `a := 3`、`b := 7`，不用临时变量交换它们并打印。
+3. 用 `const` 和 `iota` 跳过 `0`，定义 `V1=10`、`V2=20`、`V3=30` 并打印。
 
-```go
-a2, b2 := 1, 2
-a2, b2 = b2, a2              // 现在 a2=2, b2=1
-```
-
-多变量赋值还用于接收函数的**多个返回值**（2.5 节的主题）。下面是示意片段，`someFunction()` 为占位名，需换成已定义的函数后放入 `main` 中运行：
-
-```go
-result, err := someFunction()
-```
-
-接收多个返回值时，不要的值用**空白标识符 `_`** 扔掉：
+<details>
+<summary>参考答案</summary>
 
 ```go
-result, _ := someFunction()   // 只要第一个返回值，第二个扔掉
-```
+package main
 
-## 常量：const
+import "fmt"
 
-**常量**：声明时定死、以后永远不变的值，如 `const Pi = 3.14159`（值必须在编译时确定）。
-
-```go
-const Pi = 3.14159
-const AppName = "我的程序"
-```
-
-修改常量编译报错：
-
-```go
-// ❌ cannot assign to Pi
-Pi = 3.14
-```
-
-多个常量用括号批量声明：
-
-```go
 const (
-    StatusOK       = 200
-    StatusNotFound = 404
+	_  = iota
+	V1 = iota * 10
+	V2
+	V3
 )
+
+func main() {
+	// 1. 变量声明与零值
+	var name string = "小红"
+	age := 20
+	var score float64
+	fmt.Printf("name=%q age=%d score=%v\n", name, age, score)
+
+	// 2. 交换两个变量
+	a, b := 3, 7
+	a, b = b, a
+	fmt.Println(a, b)
+
+	// 3. iota 常量
+	fmt.Println(V1, V2, V3)
+}
 ```
 
-两个限制：
-
-- 常量只能是简单类型（数字、字符串、布尔）
-- 值必须在**编译时**确定，`const x = someFunc()` 编译报错
-
-## iota：自动递增的枚举
-
-`iota` 在 const 块中从 0 开始，给**每个常量声明**自动加 1（空行和注释行不计数）；省略表达式时自动延续上一行：
-
-```go
-const (
-    Sunday    = iota   // 0  ← iota 在 const 块第 0 行，值是 0
-    Monday             // 1  ← 空着不写 = 延续上一行的表达式，行号自动 +1
-    Tuesday            // 2
-    Wednesday          // 3
-)
-```
-
-## 命名规范
-
-- 用**驼峰命名**：`userName`、`maxRetryCount`，不用下划线 `user_name`
-- **首字母大小写决定可见性**：大写开头 = 对其他包公开（public），小写开头 = 仅本包可见（private）
-
-```go
-var UserName = "对外公开"    // 其他包可以访问
-var userAge  = 18           // 只有本包能访问
-```
-
-Go 没有 `public` / `private` 关键字，全靠首字母大小写（第六章讲包时用到）。
-
-## 常用操作速查
-
-| 需求 | 写法 |
-|------|------|
-| 函数内声明 | `x := 10` |
-| 包级别声明 | `var x = 10` |
-| 声明暂不赋值 | `var x int` |
-| 批量声明 | `var x, y int = 10, 20` |
-| 交换两个变量 | `a, b = b, a` |
-| 只要第一个返回值 | `result, _ := f()` |
-| 批量常量 | `const ( ... )` |
-| 递增枚举 | `iota` |
-
-## 新手常见坑
-
-| 现象 | 原因 | 解决 |
-|------|------|------|
-| `syntax error: non-declaration statement outside function body` | `:=` 用在了函数外面 | 改用 `var` |
-| `declared and not used: x` | 变量声明了没用。Go 把这当**错误**而不是警告 | 删掉它，或临时 `_ = x` |
-| `no new variables on left side of :=` | `:=` 左边全是已声明过的变量，没有一个是新的 | 改用 `=` 赋值；或写成带新变量的组合声明 |
-| `cannot use "..." as int value` | 给变量赋了不同类型的值，Go 是静态类型 | 保持类型一致或显式转换 |
-| `cannot assign to Pi` | 试图修改常量 | 常量不可修改 |
-
-## 本节小结
-
-- 三种声明：`var x int`（无初始值）、`var x = 10`（包级别）、`x := 10`（函数内首选）
-- Go 是**静态类型**：变量类型定了就不能换，编译期抓错
-- 不赋值自动给**零值**（0 / false / ""），没有垃圾值
-- `const` 声明常量，`iota` 生成递增枚举
-- **首字母大写 = 公开，小写 = 包内私有**，Go 没有 public/private 关键字
-- 变量声明了必须用，这在 Go 是报错不是警告；不要的值用 `_` 扔掉
+</details>

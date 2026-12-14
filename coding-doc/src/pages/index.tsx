@@ -67,9 +67,9 @@ const COURSES: Course[] = [
   {
     icon: '🧩',
     title: 'SQLAlchemy',
-    description: 'Python 最强 ORM，模型定义、增删改查、表关系与 FastAPI 集成。',
+    description: 'Python 最强 ORM，模型定义、增删改查、表关系、事务与异步。',
     to: '/docs/sqlalchemy/',
-    tags: ['ORM', 'FastAPI 集成'],
+    tags: ['ORM', 'SQLAlchemy 2.0'],
     accent: '#7c4dff',
   },
   {
