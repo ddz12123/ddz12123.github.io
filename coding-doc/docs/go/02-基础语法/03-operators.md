@@ -1,6 +1,5 @@
 # 2.3 运算符
 
-> 本节目标：熟悉算术、比较、逻辑、赋值运算符；重点记住 Go 和其他语言不一样的几处设计。
 
 Go 的运算符大部分与直觉一致，需要重点掌握的是它与其他语言的差异：`++` 的限制、区间条件的写法、短路求值、以及被砍掉的运算符。
 
@@ -212,81 +211,6 @@ result := (a + b) * c / (d - e)
 | `invalid operation: 18 <= age <= 60` | 区间条件写成了数学式 | 拆成 `age >= 18 && age <= 60` |
 | `cannot use assignment x = 5 as value` | if 条件里把 `==` 写成了 `=` | 判等用 `==` |
 | `2 ^ 10` 得 8（不报错） | `^` 是异或不是幂 | 幂用 `math.Pow` |
-
-## 练习
-
-**1. 动手**：写程序判断变量 `year` 是否是闰年（能被 4 整除但不能被 100 整除，或能被 400 整除），打印 true/false。
-
-**2. 动手**：已知 `total := 3725` 秒，用 `/` 和 `%` 算出它等于几小时几分钟几秒。
-
-**3. 猜输出**：先别运行，写出每行输出。
-
-```go
-a := 7
-a += 3
-a /= 2
-fmt.Println(a)
-fmt.Println(a % 3)
-fmt.Println(a > 3 && a < 10)
-```
-
-**4. 修 bug**：下面的代码想判断成绩是否在及格区间（60~100），有 2 处编译错误：
-
-```go
-func main() {
-    score := 75
-    if 60 <= score <= 100 {
-        fmt.Println("及格")
-    }
-    score++
-    bonus := score++
-    fmt.Println(bonus)
-}
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.**
-
-```go
-year := 2024
-isLeap := (year%4 == 0 && year%100 != 0) || year%400 == 0
-fmt.Println(isLeap)    // true
-```
-
-**2.**
-
-```go
-total := 3725
-fmt.Printf("%d 小时 %d 分 %d 秒\n", total/3600, total%3600/60, total%60)
-// 1 小时 2 分 5 秒
-```
-
-**3. 输出：**
-
-```
-5       ← a = 7+3 = 10，再 10/2 = 5
-2       ← 5 % 3
-true    ← 5 在 (3, 10) 区间内
-```
-
-**4. 两处错误：**
-
-```go
-func main() {
-    score := 75
-    if score >= 60 && score <= 100 {   // ① 条件必须写完整，不能连着比
-        fmt.Println("及格")
-    }
-    score++
-    score++                            // ② ++ 不能出现在赋值右边，只能单独成行
-    bonus := score
-    fmt.Println(bonus)                 // 77
-}
-```
-
-</details>
 
 ## 本节小结
 

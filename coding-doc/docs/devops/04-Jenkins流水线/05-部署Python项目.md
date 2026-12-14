@@ -196,29 +196,6 @@ at unix:///var/run/docker.sock: ... dial unix /var/run/docker.sock: connect: per
 docker exec jenkins docker version   # Client 和 Server 信息都打印出来才算通
 ```
 
-## 动手练习
-
-手动演练一次回滚（别等线上出事故才第一次操作）：
-
-1. 给应用加一个版本接口（如 `GET /version` 返回当前构建号），连续 push 两次让流水线产出 build-10、build-11 两个版本，在服务器上 `curl http://127.0.0.1:8000/version` 确认线上是 build-11
-2. 在服务器上把 `compose.yaml` 里的 `:latest` 改成 `:build-10`，`docker compose up -d`
-3. 再 curl 一次版本接口，确认线上退回了 build-10
-4. 把 tag 改回 `:latest`，`up -d` 恢复
-
-<details><summary>参考答案</summary>
-
-```bash
-cd /opt/fastapi-app
-vim compose.yaml        # fastapi-app:latest → fastapi-app:build-10
-docker compose up -d    # 输出显示 Container fastapi-app  Recreated
-curl http://127.0.0.1:8000/version   # {"version":"build-10"}，回滚完成
-```
-
-- `up -d` 看到 `Recreated` 是正常的：镜像 tag 变了，Compose 会自动重建容器，秒级完成
-- 回滚能成立的前提是**历史版本的镜像还躺在镜像仓库里**。流水线只 push 从不删仓库镜像，每个 build 号都是一份可随时取用的存档——这就是「镜像仓库 = 回滚保险库」的意义
-
-</details>
-
 ## 小结
 
 - 后端部署走镜像三部曲：**build → push → 服务器 pull + up**

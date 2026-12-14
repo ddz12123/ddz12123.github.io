@@ -1,7 +1,5 @@
 # 1.2 安装 MySQL
 
-## 📖 本节导读
-
 学完本节你将掌握：
 
 - 在 Windows 上用官方 Installer 完整安装 MySQL 8.x 的步骤
@@ -183,45 +181,3 @@ ALTER USER 'root'@'localhost' IDENTIFIED BY '新密码';
 - Linux 一行命令：`apt/yum install mysql-server`
 - 验证安装：`mysql --version` 有版本输出 + 服务处于运行状态
 - 常见问题：端口 3306 冲突、忘记 root 密码（可用 skip-grant-tables 重置）、服务启动失败（看服务名/权限/日志）
-
-## ✍️ 练习题
-
-**1. MySQL 默认使用哪个端口？"端口"用生活中的什么东西来类比比较合适？**
-
-<details><summary>参考答案</summary>
-
-默认端口是 3306。端口可以类比为"门牌号"：一台电脑上运行着很多程序，端口号让外界能准确找到 MySQL 这个"住户"。
-
-</details>
-
-**2. 安装完成后，如何验证 MySQL 安装成功？请写出验证命令和预期结果。**
-
-<details><summary>参考答案</summary>
-
-在命令行执行 `mysql --version`，若输出类似 `mysql Ver 8.0.36 for Win64 on x86_64 (MySQL Community Server - GPL)` 的版本信息即说明安装且环境变量配置成功。另外还应确认 MySQL 服务处于"正在运行"状态（Windows 在 services.msc 中查看 MySQL80 服务）。
-
-</details>
-
-**3. 为什么要把 MySQL 的 bin 目录加入 PATH 环境变量？不加会怎样？**
-
-<details><summary>参考答案</summary>
-
-PATH 告诉系统去哪些目录寻找可执行程序。不把 bin 目录加入 PATH，在命令行输入 `mysql` 时系统找不到 mysql.exe，会提示"不是内部或外部命令"；加入后就可以在任意目录直接使用 mysql 命令。
-
-</details>
-
-**4. 你在命令行执行 `net start mysql` 提示"服务名无效"，最可能的原因是什么？**
-
-<details><summary>参考答案</summary>
-
-MySQL 8 在 Windows 上默认的服务名是 `MySQL80` 而不是 `mysql`，应执行 `net start mysql80`。另外启动服务需要以管理员身份运行命令行，否则会提示"拒绝访问"。
-
-</details>
-
-**5. 如果忘记了 root 密码，重置的核心思路是什么？（不要求默写命令）**
-
-<details><summary>参考答案</summary>
-
-核心思路分三步：① 停止 MySQL 服务，以跳过权限验证（--skip-grant-tables）的方式启动；② 免密登录后用 `ALTER USER` 语句修改 root 密码；③ 恢复正常方式重启服务，用新密码登录。
-
-</details>

@@ -1,6 +1,5 @@
 # 1.3 第一个程序 Hello World
 
-> 本节目标：创建第一个 Go 项目，写出并运行 Hello World，理解每一行代码的含义，掌握 Go 的四条硬性规范。
 
 ## 一、创建项目
 
@@ -150,29 +149,6 @@ import "fmt"   // 如果代码里没用到 fmt，编译直接报错
 | `declared and not used: x` | 声明了变量但没用 | 删掉或使用这个变量 |
 | `syntax error: non-declaration statement outside function body` | 代码写在了函数外面 | 语句要写在 `func` 里面 |
 | `unexpected semicolon or newline before {` | `{` 另起一行了（换行处被自动补了分号） | `{` 放到行尾 |
-
-## 练习
-
-**1. 动手**：修改程序，输出你的名字和今天的日期。
-
-**2. 动手**：把两行 `Println` 删掉，让 `import "fmt"` 用不上，运行 `go run main.go`，观察报错信息长什么样。
-
-**3. 动手**：用 `go build` 编译出可执行文件，然后把它拷贝到别的目录运行，验证它是独立可执行的。
-
-<details>
-<summary>点击查看练习 2 答案</summary>
-
-fmt 没用上时，`go run main.go` 直接编译失败，真实报错（Go 1.21+）：
-
-```text
-./main.go:3:2: "fmt" imported and not used
-```
-
-Go 1.20 及更早版本的文案是 `imported and not used: "fmt"`，含义相同。
-
-含义：你导入了 fmt，但代码里没有使用它。注意这是**编译错误**不是警告——程序根本跑不起来，不存在"先跑起来再说"。解决：删掉这行 import，或者真的用上 `fmt`。
-
-</details>
 
 ## 本节小结
 

@@ -6,19 +6,6 @@ sidebar_position: 0
 
 > 一份写给**第一次接触 Go 语言**的新手的完整教程。不需要你有任何 Go 基础，只要会用电脑、了解一点点编程的基本概念（比如什么是变量）就可以开始。
 
-## 这份教程适合谁？
-
-- 完全没学过 Go，想从零开始的人
-- 学过其他语言（如 Python、Java、JavaScript），想快速上手 Go 的人
-- 看过一些零散资料，想系统性过一遍基础的人
-
-## 怎么使用这份教程？
-
-1. **按顺序读**：章节是精心编排的，后面的内容依赖前面的知识。
-2. **动手敲代码**：每一段示例代码都建议你亲手敲一遍、跑一遍。看会了不等于会了。
-3. **做练习题**：每篇文末都有练习，做完再看下一篇。
-4. **遇到报错不要慌**：报错信息是你最好的老师，教程中专门整理了新手常见错误。
-
 ## 目录
 
 ### 第一章：入门准备（01-入门准备）
@@ -65,6 +52,7 @@ sidebar_position: 0
 | [5.1 goroutine：轻量级并发](05-并发编程/01-goroutines.md) | 轻量级并发、Go 的招牌能力 |
 | [5.2 channel 通道](05-并发编程/02-channels.md) | goroutine 之间的通信 |
 | [5.3 sync 与并发安全](05-并发编程/03-sync.md) | WaitGroup、Mutex、常见并发陷阱 |
+| [5.4 context：让任务能说停就停](05-并发编程/04-context.md) | 取消信号、超时与 ctx 传递 |
 
 ### 第六章：工程实践（06-项目实战）
 
@@ -72,8 +60,7 @@ sidebar_position: 0
 |------|------|
 | [6.1 包与模块管理](06-项目实战/01-packages-modules.md) | 多文件多包组织代码、go mod 详解 |
 | [6.2 单元测试](06-项目实战/02-testing.md) | go test、表驱动测试 |
-| [6.3 常用标准库速览](06-项目实战/03-stdlib.md) | fmt / strings / strconv / time / os / json |
-| [6.4 实战项目：命令行待办清单](06-项目实战/04-project-todo-cli.md) | 综合运用所学，完成一个真实小项目 |
+| [6.3 常用标准库速览](06-项目实战/03-stdlib.md) | fmt / strings / strconv / time / os / json / HTTP 客户端 |
 
 ### 第七章：GORM 数据库操作（07-GORM数据库操作）
 
@@ -88,22 +75,10 @@ sidebar_position: 0
 | [7.7 关联操作](07-GORM数据库操作/07-associations.md) | 多对多声明、Preload、Association、Joins |
 | [7.8 原生 SQL 与调试](07-GORM数据库操作/08-raw-sql-debug.md) | Raw/Exec、错误处理、Hooks、Scope、调试与速查表 |
 
-## 学习路线建议
-
-```
-第一章（半天）→ 第二章（1~2 天）→ 第三章（1~2 天）
-      → 第四章（2 天）→ 第五章（2 天）→ 第六章（2~3 天）→ 第七章 GORM（2~3 天）
-```
-
-零基础大约 **12~17 天**可以完整学完；有其他语言经验的话 **一周半左右**足够。
-
-## 学完之后去哪里？
+## 官方资料
 
 - 官方教程 [A Tour of Go](https://go.dev/tour/)（可作复习）
 - 官方文档 [go.dev/doc](https://go.dev/doc/)
 - [Go by Example](https://gobyexample.com/)（大量小示例）
 - [GORM 官方中文文档](https://gorm.io/zh_CN/docs/)（第七章的完整手册）
 - [Gin 框架教程](../gin/) —— 学完 Go 基础后，用 Gin 把接口写出来（本目录 GORM 章节的天然搭档）
-- 开始写你自己的项目 —— 这是最有效的学习方式
-
-祝学习顺利！Let's Go! 🚀

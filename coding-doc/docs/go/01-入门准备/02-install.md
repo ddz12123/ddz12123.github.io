@@ -1,6 +1,5 @@
 # 1.2 安装 Go 开发环境
 
-> 本节目标：在你的电脑上装好 Go，配置好国内代理与编辑器，并通过安装自查。
 
 ## 一、安装 Go
 
@@ -178,36 +177,6 @@ cd ~/go-learn
 | 国内下载依赖超时或失败 | 默认 GOPROXY 指向国外服务器 | `go env -w GOPROXY=https://goproxy.cn,direct` |
 | 跟着老教程把代码放进 `GOPATH/src`、配置 `GO111MODULE` | 2016 年前的旧规范，已废弃 | 现代 Go 用 Modules，代码放哪都行，这类教程直接跳过 |
 | 手动修改 GOROOT 或把代码放进 GOROOT | 误解 GOROOT 的用途 | GOROOT 是安装目录，由安装程序管理，不要碰 |
-
-## 练习
-
-**1. 动手**：完成「安装自查清单」的三项检查。
-
-**2. 判断**：某教程要求"把代码放到 GOPATH/src 下，并设置 GO111MODULE"。这套做法适用于现代 Go 吗？
-
-**3. 动手**：把 GOPROXY 配置为国内镜像，并验证生效。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.** 三条命令与期望输出：
-
-```bash
-go version        # go version go1.22.5 windows/amd64（版本号随安装版本不同）
-go env GOPROXY    # https://goproxy.cn,direct（国内用户）
-go env GOPATH     # 如 C:\Users\你的用户名\go 或 ~/go
-```
-
-**2.** 不适用。2016 年以前的老模式才要求代码放在 `GOPATH/src`（`GO111MODULE` 是后来模块过渡期的开关）；现代 Go（1.16+）默认用 Modules，项目放在任意目录，靠项目内的 `go.mod` 记录依赖。有这套要求的教程已经过时。
-
-**3.**
-
-```bash
-go env -w GOPROXY=https://goproxy.cn,direct
-go env GOPROXY    # 输出 https://goproxy.cn,direct 即生效
-```
-
-</details>
 
 ## 本节小结
 

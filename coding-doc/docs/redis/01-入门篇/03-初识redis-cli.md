@@ -1,6 +1,5 @@
 # 1.3 初识 redis-cli
 
-> 本章目标：学会用 redis-cli 连接 Redis，掌握最基础的增删改查，理解 Redis 的 16 个数据库。
 > **从这一章开始，请务必跟着动手敲命令！**
 
 ## 1. 连接 Redis
@@ -146,16 +145,6 @@ redis-cli --raw
 127.0.0.1:6379> info server      # 版本、运行时间等
 127.0.0.1:6379> info memory      # 内存使用情况
 ```
-
-## 6. 动手练习
-
-用刚学的命令完成下面的小任务（答案就在本章内容里）：
-
-1. 存三个 key：`user:1:name = 小明`、`user:2:name = 小红`、`user:3:name = 小刚`
-2. 用 `keys user:*` 查出这三个 key
-3. 判断 `user:4:name` 是否存在
-4. 删除 `user:3:name`
-5. 用 `dbsize` 确认当前库还剩几个 key
 
 ## 7. 小结
 

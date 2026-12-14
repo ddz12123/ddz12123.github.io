@@ -1,6 +1,5 @@
 # 7.2 插入数据：Create
 
-> 本节目标：掌握单条、批量插入，学会控制写入字段、回填主键，以及"存在则更新"的 Upsert 写法。
 
 上一节连上了数据库、建好了表，这一节开始往 `users` 表里写数据。
 
@@ -105,49 +104,6 @@ db.DB.Clauses(clause.OnConflict{
 | 每条一循环 `Create`，导入特别慢 | 循环里逐条 INSERT，网络往返 N 次 | 改传切片一次批量 |
 
 ---
-
-## 练习
-
-1. 批量插入 3 个用户，插入后打印每个人的 ID 和 `RowsAffected`。
-2. 把 `zhangsan` 的昵称改成"张三丰"——用 Upsert 实现：用户名相同就更新昵称，不存在就新建。
-3. `status` 字段在 7.1 已标 `default:1`、数据库默认值是 1 的前提下，插入一个 `Status: 0` 的用户，让 0 **真的存进库**。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.**
-
-```go
-users := []model.User{
-    {Username: "a1", Status: 1},
-    {Username: "a2", Status: 1},
-    {Username: "a3", Status: 1},
-}
-result := db.DB.Create(&users)
-fmt.Println(result.RowsAffected) // 3
-for _, u := range users {
-    fmt.Println(u.ID) // 依次是三个新 ID（具体数值取决于表里已有多少行，例如空表时是 1 2 3）
-}
-```
-
-**2.**
-
-```go
-u := model.User{Username: "zhangsan", Nickname: "张三丰"}
-db.DB.Clauses(clause.OnConflict{
-    Columns:   []clause.Column{{Name: "username"}},
-    DoUpdates: clause.AssignmentColumns([]string{"nickname"}),
-}).Create(&u)
-```
-
-**3.** 零值不进 INSERT 是默认行为，指定字段即可：
-
-```go
-db.DB.Select("Username", "Status").Create(&model.User{Username: "zero", Status: 0})
-// INSERT INTO `users` (`username`,`status`) VALUES ('zero',0)
-```
-
-</details>
 
 ## 本节小结
 

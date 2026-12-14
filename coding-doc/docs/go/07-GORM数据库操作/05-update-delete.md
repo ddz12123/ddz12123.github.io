@@ -1,6 +1,5 @@
 # 7.5 更新与删除：软删除登场
 
-> 本节目标：掌握四个更新 API 的分工，重点躲开"零值更新"这个 GORM 最著名的坑，学会删除和软删除。
 
 ## 一、四个更新 API
 
@@ -124,52 +123,6 @@ db.DB.Unscoped().Delete(&user)    // Unscoped 的 Delete 才是真的 DELETE（�
 | 误删数据无法恢复 | 用了物理删除 | 业务删除尽量软删除，`Unscoped` 留给运维清理 |
 
 ---
-
-## 练习
-
-1. 实现"封禁用户"：把用户 `status` 改为 2，**同时**清空昵称（昵称要真的写成空字符串）。
-2. 实现"注销用户"（软删除）和"彻底清除"（物理删除）两个函数。
-3. 给用户加 `LoginCount int` 字段并迁移，写一个 `Login(user *model.User)` 函数每次让计数 +1，不用先查后写。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.** 清空昵称就是写零值 `""`，struct `Updates` 会丢掉它，用 map：
-
-```go
-db.DB.Model(&user).Updates(map[string]interface{}{
-    "status":   2,
-    "nickname": "",
-})
-```
-
-**2.**
-
-```go
-// 注销：软删除（有 DeletedAt 字段，自动生效）
-func Deactivate(id uint) error {
-    return db.DB.Delete(&model.User{}, id).Error
-}
-
-// 彻底清除：物理删除
-func Destroy(id uint) error {
-    var u model.User
-    if err := db.DB.Unscoped().First(&u, id).Error; err != nil {
-        return err
-    }
-    return db.DB.Unscoped().Delete(&u).Error
-}
-```
-
-**3.**
-
-```go
-func Login(u *model.User) error {
-    return db.DB.Model(u).Update("login_count", gorm.Expr("login_count + ?", 1)).Error
-}
-```
-
-</details>
 
 ## 本节小结
 

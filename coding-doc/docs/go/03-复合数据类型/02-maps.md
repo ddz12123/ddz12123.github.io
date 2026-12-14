@@ -1,6 +1,5 @@
 # 3.2 map 映射
 
-> 本节目标：掌握 map 的创建、增删改查、comma ok 判断键存在、遍历与有序输出，以及几个必知的坑。
 
 ## 一、从一个问题开始：想用"名字"当"下标"
 
@@ -271,94 +270,6 @@ fmt.Println(m1)     // map[a:100] —— m1 也变了
 | `invalid operation: m1 == m2` | map 之间不能比较 | 只能和 nil 比较 |
 | `invalid map key type []int` | 切片、map、函数不能当键 | 改用可比较类型当键 |
 | `syntax error: unexpected newline in composite literal; possibly missing comma or }` | 字面量换行写时最后一项漏了逗号 | 补上逗号 |
-
-## 练习
-
-**1. 动手**：创建 map 存 3 个朋友的生日（姓名 → 日期字符串），依次：新增一人、修改一人、删除一人、用 comma ok 查询一个不存在的人。
-
-**2. 动手**：统计 `"the quick brown fox jumps over the lazy dog the fox"` 中每个单词的出现次数（提示：`strings.Fields(s)` 按空格拆成切片），并按单词字典序打印。
-
-**3. 猜输出**：先别运行，猜猜打印什么？
-
-```go
-m := map[string]int{"a": 1}
-fmt.Println(m["b"])
-
-v, ok := m["b"]
-fmt.Println(v, ok)
-
-m["b"]++
-fmt.Println(m["b"])
-```
-
-**4. 修 bug**：下面的程序会 panic，找出原因修好它：
-
-```go
-func main() {
-    var stock map[string]int
-    stock["苹果"] = 10
-    stock["香蕉"] = 5
-    fmt.Println(stock)
-}
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-```go
-// 1
-birthdays := map[string]string{
-    "张三": "2000-01-01",
-    "李四": "1999-05-20",
-    "王五": "2001-12-31",
-}
-birthdays["赵六"] = "1998-08-08"        // 增
-birthdays["张三"] = "2000-02-02"        // 改
-delete(birthdays, "王五")               // 删
-if b, ok := birthdays["神秘人"]; ok {   // 查
-    fmt.Println(b)
-} else {
-    fmt.Println("查无此人")
-}
-
-// 2
-import (
-    "fmt"
-    "slices"
-    "strings"
-)
-
-text := "the quick brown fox jumps over the lazy dog the fox"
-counter := make(map[string]int)
-for _, w := range strings.Fields(text) {
-    counter[w]++
-}
-
-keys := make([]string, 0, len(counter))
-for k := range counter {
-    keys = append(keys, k)
-}
-slices.Sort(keys)
-for _, k := range keys {
-    fmt.Println(k, counter[k])
-}
-```
-
-**3. 输出：**
-
-```
-0          ← 不存在的键返回零值
-0 false    ← comma ok：值是零值，ok 明确告诉你"不存在"
-1          ← 零值 0 加 1 存回去，计数器原理
-```
-
-**4.** `var stock map[string]int` 声明的是 nil map，写入即 panic。改成：
-
-```go
-stock := make(map[string]int)   // 或 stock := map[string]int{}
-```
-
-</details>
 
 ## 本节小结
 

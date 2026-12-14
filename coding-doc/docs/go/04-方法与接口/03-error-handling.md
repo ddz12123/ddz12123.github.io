@@ -1,6 +1,5 @@
 # 4.3 错误处理
 
-> 本节目标：掌握 Go 的错误处理哲学与惯用写法，分清 error 和 panic 的适用场景。
 
 2.5 的除法函数、4.1 的取款示例都已多次用到 `if err != nil`，但一直是"照着模板抄"。本节把 error 讲清楚：它是什么、怎么造、怎么传、什么时候用它的"暴躁兄弟" panic。
 
@@ -273,76 +272,6 @@ func process() error {
 | `errors.Is` 一直返回 false | 包装时用了 `%v` 而不是 `%w`，链断了 | 包装错误必须用 `%w` |
 | `panic: runtime error: ...` 后程序退出 | 运行时 panic（越界/nil 等） | 看调用栈第一行定位到自己的代码行 |
 | 日志里同一错误打印 N 遍 | 每层都打印又都上传 | 只在最顶层打印一次 |
-
-## 练习
-
-**1. 动手**：写函数 `parseAge(s string) (int, error)`：
-
-- 用 `strconv.Atoi` 转换，失败时用 `%w` 包装返回
-- 转换成功但不在 0~150 范围时，返回 `fmt.Errorf("年龄 %d 超出合理范围", n)`
-- 在 main 中分别用 `"18"`、`"abc"`、`"999"` 测试三条路径
-
-**2. 猜输出**：先别运行，判断打印结果。
-
-```go
-var ErrEmpty = errors.New("输入为空")
-
-func check(s string) error {
-    if s == "" {
-        return fmt.Errorf("校验失败: %w", ErrEmpty)
-    }
-    return nil
-}
-
-func main() {
-    err := check("")
-    fmt.Println(err == ErrEmpty)
-    fmt.Println(errors.Is(err, ErrEmpty))
-}
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-```
-false
-true
-```
-
-`err` 是 `fmt.Errorf` 新造的外层错误，和 `ErrEmpty` 不是同一个值，所以 `==` 是 false；但 `%w` 把 `ErrEmpty` 包在链里，`errors.Is` 顺着链能找到它。这题就是"判断错误必须用 errors.Is"的证据。
-
-</details>
-
-**3. 修 bug**：下面的代码"文件明明不存在，却打印了成功"，哪错了？
-
-```go
-func main() {
-    f, _ := os.Open("ghost.txt")
-    defer f.Close()
-    fmt.Println("打开成功")
-}
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-只有一个问题（但很致命）：`_` 把错误吞了——打开失败时 err 里明明有信息，却被丢弃，程序继续装作成功。
-
-> 顺便澄清一个常见误解：这里 `defer f.Close()` **不会 panic**——`*os.File` 的 `Close()` 方法对 nil 接收者有判空处理（返回错误被忽略了，但不崩）。真正的 bug 只有“吞错误”这一件，修法就是下面判 err、失败提前 return。
-
-修复：判 err，失败就提前 return：
-
-```go
-f, err := os.Open("ghost.txt")
-if err != nil {
-    fmt.Println("打开失败：", err)
-    return
-}
-defer f.Close()
-fmt.Println("打开成功")
-```
-
-</details>
 
 ## 本节小结
 

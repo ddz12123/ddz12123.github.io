@@ -1,6 +1,5 @@
 # 5.3 sync 与并发安全
 
-> 本节目标：认识数据竞争问题，掌握 Mutex 互斥锁，了解竞态检测工具 -race。
 
 ## 一、问题现场：1000 次自增，结果不到 1000
 
@@ -299,77 +298,6 @@ goroutine 4 拿到配置：数据库连接配置
 | `WARNING: DATA RACE`（`go run -race` 的输出） | 检测到两个 goroutine 在无保护地同时读写同一处内存 | 按警告指出的变量和行号，加锁或改用 channel |
 | `go vet` 警告 `passes lock by value` | 含 Mutex 的结构体被**拷贝**了一份，拷贝出来的锁形同虚设 | 含锁结构体一律传指针 `&s`，方法接收者用 `func (s *SafeMap)` |
 | `-race` 没报错，上线还是偶发出错 | 竞态检测器只能发现**运行时实际发生**的竞争 | 测试要真实跑并发路径；没执行到的代码它检测不到 |
-
-## 练习
-
-**1.** 把本节开头的竞争示例敲一遍，用 `go run -race` 观察 DATA RACE 警告。
-
-**2.** 用 Mutex 修复它，再跑 `-race` 确认警告消失。
-
-**3.** 实现 `SafeMap` 结构体：内含 `map[string]int` 和 `sync.Mutex`，提供并发安全的 `Set(k, v)` 和 `Get(k)` 方法，开 100 个 goroutine 同时写入测试。
-
-**4.** 挑战题：用"channel + 单一计数者"方案重写练习 3。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1 / 2.** 直接跑大概率能看到 WARNING，且 counter 小于 1000；加 Mutex 后 WARNING 消失、稳定输出 1000。（竞争是概率性的，多跑几次或把 goroutine 数加大更容易复现。）
-
-**3. SafeMap 参考实现：**
-
-```go
-package main
-
-import (
-    "fmt"
-    "sync"
-)
-
-type SafeMap struct {
-    mu sync.Mutex
-    m  map[string]int
-}
-
-func NewSafeMap() *SafeMap {
-    return &SafeMap{m: make(map[string]int)}
-}
-
-func (s *SafeMap) Set(k string, v int) {
-    s.mu.Lock()
-    defer s.mu.Unlock()
-    s.m[k] = v
-}
-
-func (s *SafeMap) Get(k string) int {
-    s.mu.Lock()
-    defer s.mu.Unlock()
-    return s.m[k]
-}
-
-func (s *SafeMap) Len() int {
-    s.mu.Lock()
-    defer s.mu.Unlock()
-    return len(s.m)
-}
-
-func main() {
-    sm := NewSafeMap()
-    var wg sync.WaitGroup
-    for i := 0; i < 100; i++ {
-        wg.Add(1)
-        go func(id int) {
-            defer wg.Done()
-            sm.Set(fmt.Sprintf("key-%d", id), id)
-        }(i)
-    }
-    wg.Wait()
-    fmt.Println("map 大小：", sm.Len())   // 稳定 100；不加锁会 concurrent map writes
-}
-```
-
-**4. 思路：** 让 map 只被**一个** goroutine 持有（单一保管员）。请求分两种，结构里带一个回复通道：`type setReq struct { k string; v int; get bool; resp chan<- int }`——`get=false` 是写入请求（写完即可返回），`get=true` 是读取请求，保管员把值回在 `resp` 上、调用方收到才算完成（没有回复通道，调用方根本读不到值，这一步不能省）。保管员循环：`for req := range ch { if req.get { req.resp <- m[req.k] } else { m[req.k] = req.v } }`；全部发完后 `close(ch)`，保管员结束循环。只有保管员一人碰 map，天然无竞争，一把锁都不用。
-
-</details>
 
 ## 本节小结
 

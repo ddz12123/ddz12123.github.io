@@ -1,7 +1,5 @@
 # 1.3 连接 MySQL 与客户端工具
 
-## 📖 本节导读
-
 学完本节你将掌握：
 
 - 用命令行连接 MySQL，理解 `-h -P -u -p` 各参数的含义
@@ -217,45 +215,3 @@ MySQL 官方出品，**免费**。功能全面，包含 SQL 编辑器、表设�
 - 图形化工具：Workbench（官方免费）、Navicat（收费好用）、DBeaver（免费全能）、VS Code 插件（轻量）；推荐"命令行 + 一个图形工具"搭配学习
 
 到这里，"入门准备"部分就全部完成了：你已经理解了数据库是什么、装好了 MySQL、也成功连上并执行了第一批 SQL。**下一章我们将创建自己的第一个数据库**，正式开始 SQL 之旅！
-
-## ✍️ 练习题
-
-**1. 写出连接本机 MySQL 的最简命令，并说明其中每个参数的含义。**
-
-<details><summary>参考答案</summary>
-
-`mysql -u root -p`。其中 `-u root` 指定以 root 用户登录；`-p` 表示需要输入密码（回车后单独输入）。因为连的是本机默认端口，`-h localhost` 和 `-P 3306` 使用了默认值，可以省略。
-
-</details>
-
-**2. 如果 MySQL 装在另一台 IP 为 192.168.1.100 的电脑上，端口改成了 3307，连接命令该怎么写？**
-
-<details><summary>参考答案</summary>
-
-`mysql -h 192.168.1.100 -P 3307 -u root -p`。注意端口用大写 `-P`，密码用小写 `-p`。
-
-</details>
-
-**3. 在 `mysql>` 提示符下输入 `select now()` 后回车，提示符变成了 `->`，这是怎么回事？该怎么办？**
-
-<details><summary>参考答案</summary>
-
-这不是错误。SQL 语句必须以分号 `;` 结尾，没输分号时 MySQL 认为语句还没说完，用 `->` 提示你继续输入。此时补输入 `;` 并回车即可执行；如果想放弃这条语句，输入 `\c` 取消。
-
-</details>
-
-**4. 判断对错：`SELECT VERSION();` 和 `select version();` 执行结果不同，因为 SQL 区分大小写。**
-
-<details><summary>参考答案</summary>
-
-错。SQL 关键字和函数名大小写不敏感，两条语句效果完全相同。不过业界惯例是关键字大写以增强可读性。（注意：命令行的连接参数如 `-p`/`-P` 是区分大小写的，别和 SQL 语句混淆。）
-
-</details>
-
-**5. 全新安装的 MySQL 执行 `SHOW DATABASES;` 会看到哪几个数据库？我们可以随意修改它们吗？**
-
-<details><summary>参考答案</summary>
-
-会看到 4 个系统自带数据库：`information_schema`、`mysql`、`performance_schema`、`sys`。它们存放 MySQL 自身运行所需的元数据和配置信息，不能随意修改或删除，否则可能导致 MySQL 无法正常工作。
-
-</details>

@@ -1,6 +1,5 @@
 # 7.4 查询进阶：排序分页、聚合与子查询
 
-> 本节目标：掌握字段选择、排序分页、计数抽列、分组聚合这些"写业务接口"天天用的查询技能。
 
 ## 一、字段选择：Select / Omit
 
@@ -154,58 +153,6 @@ db.DB.Where("status = @status AND id > @id",
 | `LIMIT 0` 一条都查不出 | `pageSize` 忘赋值，零值传了进去 | 接口层对分页参数兜底（默认 10，上限 100） |
 
 ---
-
-## 练习
-
-1. 实现"用户列表页"：参数 `page`、`pageSize`、`keyword`（模糊匹配用户名），返回"当页用户 + 总数"。要求 keyword 为空时不加这个条件。
-2. 统计每个状态（status）的用户数，返回 `[]struct{ Status int; Cnt int64 }`。
-3. 查出状态为 1 的所有用户的 ID 列表（用 `Pluck`）。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.** 动态条件拼接 + 先数后取：
-
-```go
-func ListUsers(keyword string, page, pageSize int) ([]model.User, int64, error) {
-    query := db.DB.Model(&model.User{})
-    if keyword != "" {
-        query = query.Where("username LIKE ?", "%"+keyword+"%")
-    }
-    var total int64
-    if err := query.Count(&total).Error; err != nil {
-        return nil, 0, err
-    }
-    var users []model.User
-    err := query.Order("id DESC").
-        Limit(pageSize).Offset((page - 1) * pageSize).
-        Find(&users).Error
-    return users, total, err
-}
-```
-
-**2.**
-
-```go
-type StatusCnt struct {
-    Status int
-    Cnt    int64
-}
-var rows []StatusCnt
-db.DB.Model(&model.User{}).
-    Select("status, COUNT(*) AS cnt").
-    Group("status").
-    Scan(&rows)
-```
-
-**3.**
-
-```go
-var ids []uint
-db.DB.Model(&model.User{}).Where("status = ?", 1).Pluck("id", &ids)
-```
-
-</details>
 
 ## 本节小结
 

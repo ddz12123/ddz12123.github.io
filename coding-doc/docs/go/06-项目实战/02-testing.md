@@ -1,6 +1,5 @@
 # 6.2 单元测试
 
-> 本节目标：学会用 Go 内置的测试框架写单元测试，掌握 Go 特色的表驱动测试。
 
 ## 一、测试的三条约定
 
@@ -249,92 +248,6 @@ func ExampleAdd() {
 | 两次运行结果时好时坏 | 测试之间共享状态、依赖执行顺序 | 每个测试独立：自己准备数据、自己清理，不碰共享变量 |
 
 ---
-
-## 练习
-
-1. 给你在上一节写的 `geometry` 包补上表驱动测试，覆盖正常值、零值、负数（负数宽高应该怎么处理？先想清楚行为，再写测试和实现）。
-2. 写函数 `IsPalindrome(s string) bool` 判断回文串，先写测试用例（"aba"、""、"ab"、"中文文中"），再写实现，体验"测试先行"。
-3. 用 `go test -cover` 看看你的测试覆盖率是多少。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1. 先做决策：负数/零宽高不是合法矩形，返回 error**，而不是悄悄返回 0；调用方需要能区分"面积恰好为 0"和"参数非法"：
-
-```go
-// geometry/rect.go
-package geometry
-
-import "fmt"
-
-func RectArea(w, h float64) (float64, error) {
-    if w <= 0 || h <= 0 {
-        return 0, fmt.Errorf("宽高必须为正数，得到 %v 和 %v", w, h)
-    }
-    return w * h, nil
-}
-```
-
-表驱动用例（正常、零、负、错误路径全占）：
-
-```go
-func TestRectArea(t *testing.T) {
-    tests := []struct {
-        name    string
-        w, h    float64
-        want    float64
-        wantErr bool
-    }{
-        {"正常", 3, 4, 12, false},
-        {"宽为零", 0, 4, 0, true},
-        {"高为负", 3, -1, 0, true},
-    }
-
-    for _, tt := range tests {
-        t.Run(tt.name, func(t *testing.T) {
-            got, err := RectArea(tt.w, tt.h)
-            if (err != nil) != tt.wantErr {
-                t.Fatalf("err = %v, wantErr = %v", err, tt.wantErr)
-            }
-            if !tt.wantErr && got != tt.want {
-                t.Errorf("RectArea(%v, %v) = %v，期望 %v", tt.w, tt.h, got, tt.want)
-            }
-        })
-    }
-}
-```
-
-**2. 双指针实现要点**：一头一尾两个下标往中间走，不相等就 false，碰头就是回文。**坑：字符串下标取的是字节**（2.2 节讲过），中文必须先转 `[]rune` 再比：
-
-```go
-func IsPalindrome(s string) bool {
-    r := []rune(s)
-    for i, j := 0, len(r)-1; i < j; i, j = i+1, j-1 {
-        if r[i] != r[j] {
-            return false
-        }
-    }
-    return true
-}
-```
-
-空串边界：`len("")-1 = -1`，循环一次都不跑，直接返回 true——**空串算回文**。先在用例表里写 `{"", true}` 把这个行为钉死：
-
-```go
-tests := []struct {
-    in   string
-    want bool
-}{
-    {"aba", true},
-    {"", true},          // 边界：空串视为回文，用测试钉死
-    {"ab", false},
-    {"中文文中", true},
-}
-```
-
-**3.** `go test -cover` 会输出类似 `coverage: 78.6% of statements`。它只统计语句覆盖，不必追求 100%，重点放在**分支和边界**上。
-
-</details>
 
 ## 本节小结
 

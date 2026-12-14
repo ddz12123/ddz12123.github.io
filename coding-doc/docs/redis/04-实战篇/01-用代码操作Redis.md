@@ -173,15 +173,3 @@ public class DemoService {
 | 注意事项 | 记得 `decode_responses=True`，否则拿到 bytes | 所有方法返回 Promise，记得 `await` | 存对象用 JSON 字符串，别用 JDK 序列化 |
 
 规律就一条：**方法名 ≈ 命令名**，命令行学的所有东西都能直接迁移到任何语言。
-
-## 6. 动手练习
-
-用你熟悉的语言实现一个"文章阅读量"小功能：
-
-1. 写一个函数 `view(articleId)`：调用一次阅读量 +1，返回最新阅读量
-2. 写一个函数 `top(n)`：用 ZSet 维护阅读排行榜，返回阅读量最高的 n 篇文章
-3. 提示：`view` 里同时执行 `incr article:{id}:views` 和 `zincrby rank:articles 1 {id}`
-
----
-
-下一章：把这些 API 组合成真实的业务场景 👉 [4.2 常见应用场景](02-常见应用场景.md)

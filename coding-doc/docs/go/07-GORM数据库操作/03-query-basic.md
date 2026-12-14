@@ -1,6 +1,5 @@
 # 7.3 查询基础：First / Find / Where
 
-> 本节目标：掌握查一条和查列表的四个方法，学会用 `Where` 写各种条件，理解"查不到"怎么处理，避开零值和条件累积两个大坑。
 
 ## 一、查一条的四个方法
 
@@ -165,51 +164,6 @@ q.Count(&m) // WHERE status = 1（不会累积）
 | 子查询条件写 `IN ?` 不生效 | 传**子查询**时必须是 `IN (?)` | 写成 `Where("id IN (?)", subQuery)` |
 
 ---
-
-## 练习
-
-1. 写一个函数 `FindByUsername(name string) (*model.User, error)`：查得到返回用户，查不到返回 `nil, nil`（"不存在"不算错误），其他错误原样返回。
-2. 查出所有 `status` 为 0 **或** 2 的用户（提示：想想零值坑，别用 struct 条件）。
-3. 写函数 `FirstOrCreateAdmin()`：确保 `admin` 用户存在，且第一次创建时 `status` 为 1。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.** 用 `errors.Is` 区分"没查到"和"真出错"：
-
-```go
-func FindByUsername(name string) (*model.User, error) {
-    var u model.User
-    err := db.DB.Where("username = ?", name).First(&u).Error
-    if errors.Is(err, gorm.ErrRecordNotFound) {
-        return nil, nil
-    }
-    if err != nil {
-        return nil, err
-    }
-    return &u, nil
-}
-```
-
-**2.** `status = 0` 是零值，struct 条件会丢掉它，用字符串条件：
-
-```go
-db.DB.Where("status = ? OR status = ?", 0, 2).Find(&users)
-```
-
-**3.** `FirstOrCreate` + `Attrs`：
-
-```go
-func FirstOrCreateAdmin() model.User {
-    var admin model.User
-    db.DB.Attrs(model.User{Status: 1}).FirstOrCreate(&admin, model.User{Username: "admin"})
-    return admin
-}
-```
-
-`Attrs` 只在"确实新建了"的时候生效，已存在的 admin 不会被改动。
-
-</details>
 
 ## 本节小结
 

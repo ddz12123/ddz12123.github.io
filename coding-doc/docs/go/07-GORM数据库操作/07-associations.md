@@ -1,6 +1,5 @@
 # 7.7 关联操作：Preload 与 Association
 
-> 本节目标：学会声明模型之间的多对多关系，用 `Preload` 一次查出带关联的数据，用 `Association` 管理关联，用 `Joins` 做跨表过滤。
 
 ## 一、声明关联：many2many
 
@@ -137,54 +136,6 @@ db.DB.Table("menus").
 | 中间表结构对不上 | 手动建了列名不规范的中间表 | 让 `AutoMigrate` 建，或列名遵守 `user_id`/`role_id` 规则 |
 
 ---
-
-## 练习
-
-1. 查出"拥有角色 `admin`"的所有用户的用户名。
-2. 给用户 `zhangsan` 分配角色列表 `["editor", "viewer"]`（不管他原来有什么角色，最终就是这两个）。
-3. 查出每个用户及其角色数量，返回 `[]struct{ Username string; RoleCnt int64 }`（提示：JOIN + Group + Scan）。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.** 按关联表字段过滤主表 → Joins：
-
-```go
-var names []string
-db.DB.Model(&model.User{}).
-    Joins("JOIN user_roles ON user_roles.user_id = users.id").
-    Joins("JOIN roles ON roles.id = user_roles.role_id").
-    Where("roles.name = ?", "admin").
-    Pluck("users.username", &names)
-```
-
-**2.** "最终就是这两个" = 全量替换 → Replace：
-
-```go
-var roles []model.Role
-db.DB.Where("name IN ?", []string{"editor", "viewer"}).Find(&roles)
-
-var zhangsan model.User
-db.DB.Where("username = ?", "zhangsan").First(&zhangsan)
-db.DB.Model(&zhangsan).Association("Roles").Replace(&roles)
-```
-
-**3.**
-
-```go
-type Row struct {
-    Username string
-    RoleCnt  int64
-}
-var rows []Row
-db.DB.Model(&model.User{}).
-    Select("users.username, COUNT(user_roles.role_id) AS role_cnt").
-    Joins("LEFT JOIN user_roles ON user_roles.user_id = users.id").
-    Group("users.id").
-    Scan(&rows)
-```
-
-</details>
 
 ## 本节小结
 

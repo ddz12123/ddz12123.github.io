@@ -1,6 +1,5 @@
 # 2.1 变量与常量
 
-> 本节目标：掌握 Go 声明变量的几种方式，知道什么时候用哪种；理解零值与静态类型；了解常量和 iota。
 
 ## 一、引入：为什么需要变量
 
@@ -269,83 +268,6 @@ Go 没有 `public` / `private` 关键字，全靠首字母大小写，这是 Go 
 | `no new variables on left side of :=` | `:=` 左边全是已声明过的变量，没有一个是新的 | 改用 `=` 赋值；或写成带新变量的组合声明（见第三节） |
 | `cannot use "..." as int value` | 给变量赋了不同类型的值，Go 是静态类型 | 保持类型一致或显式转换 |
 | `cannot assign to Pi` | 试图修改常量 | 常量不可修改 |
-
-## 练习
-
-新建 `practice01` 项目（标准开局三步见第 1 章）完成：
-
-**1. 动手**：声明变量存放你的姓名（string）、年龄（int）、身高（float64）、是否是学生（bool），三种声明方式各至少用一次，全部打印。
-
-**2. 动手**：只声明不赋值一个 string 和一个 int，打印验证零值；再用一行代码交换两个变量的值。
-
-**3. 猜输出**：先判断能否编译通过；能的话写出输出。
-
-```go
-func main() {
-    x := 5
-    x = x + 1
-    var y int
-    fmt.Println(x, y)
-}
-```
-
-**4. 修 bug**：下面的代码有 3 处编译错误，全部找出来修好：
-
-```go
-package main
-
-import "fmt"
-
-count := 0
-
-func main() {
-    count = 10
-    name := "Go"
-    name := "Golang"
-    fmt.Println(count)
-}
-```
-
-**5. 挑战**：用 `const` + `iota` 定义四季（Spring=0, Summer=1, Autumn=2, Winter=3）并打印。
-
-<details>
-<summary>点击查看答案</summary>
-
-**3. 输出 `6 0`**。`x = x + 1`：先算右边 5+1，再存回 x；y 声明未赋值，是零值 0。
-
-**4. 三处错误：**
-
-```go
-package main
-
-import "fmt"
-
-var count = 0            // ① 函数外不能用 :=，改成 var
-
-func main() {
-    count = 10
-    name := "Go"
-    name = "Golang"      // ② 第二次不能再 :=，改成 =
-    fmt.Println(count, name)   // ③ name 声明了必须用上（否则 declared and not used）
-}
-```
-
-**5.**
-
-```go
-const (
-    Spring = iota
-    Summer
-    Autumn
-    Winter
-)
-
-func main() {
-    fmt.Println(Spring, Summer, Autumn, Winter)   // 0 1 2 3
-}
-```
-
-</details>
 
 ## 本节小结
 

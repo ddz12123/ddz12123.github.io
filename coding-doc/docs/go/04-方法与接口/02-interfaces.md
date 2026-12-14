@@ -1,6 +1,5 @@
 # 4.2 接口
 
-> 本节目标：理解 Go 接口的"隐式实现"，会用接口写出"一个函数处理多种类型"的代码。接口是 Go 设计中最精华的部分。
 
 ## 一、从一个问题开始：参数类型写什么
 
@@ -262,74 +261,6 @@ type Reader interface {
 | `invalid operation: x + 1 (mismatched types any and untyped int)` | any 里的值没取出来就运算 | 先类型断言 `x.(int)` |
 | `panic: interface conversion: interface {} is string, not int` | 不带 ok 的断言猜错了类型 | 改用 `v, ok := x.(T)` |
 | `use of .(type) outside type switch` | `x.(type)` 写在了 switch 外面 | 它只能配合 `switch` 使用 |
-
-## 练习
-
-**1. 动手**：定义接口 `Shape`（含 `Area() float64`），让上一节的 `Rectangle` 和新写的 `Circle`（字段 Radius，面积 3.14159×R²）都实现它；再写 `totalArea(shapes []Shape) float64` 计算总面积，用一个装了两种形状的切片验证。
-
-**2. 猜输出**：先别运行，判断结果。
-
-```go
-type Speaker interface{ Speak() string }
-
-type Robot struct{}
-
-func (r *Robot) Speak() string { return "哔哔" }
-
-func main() {
-    var s Speaker = Robot{}
-    fmt.Println(s.Speak())
-}
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-**编译报错**：`Robot does not implement Speaker (method Speak has pointer receiver)`。
-
-`Speak` 是指针接收者，所以只有 `*Robot` 实现了接口，值类型 `Robot` 没有。改成 `var s Speaker = &Robot{}` 就能通过，输出 `哔哔`。
-
-</details>
-
-**3. 修 bug**：下面的代码想统计 any 切片里所有整数之和，但编译不过：
-
-```go
-func sumInts(items []any) int {
-    total := 0
-    for _, item := range items {
-        total += item        // ❌ 编译错误
-    }
-    return total
-}
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-`item` 的类型是 any，不能直接参与 int 运算。要用 comma ok 断言取出，顺便跳过不是 int 的元素：
-
-```go
-func sumInts(items []any) int {
-    total := 0
-    for _, item := range items {
-        if n, ok := item.(int); ok {
-            total += n
-        }
-    }
-    return total
-}
-```
-
-</details>
-
-**4. 思考题**：`var s Speaker = Dog{}` 之后又 `s = Cat{}`，`s.Speak()` 怎么知道该调谁的方法？
-
-<details>
-<summary>点击查看答案</summary>
-
-接口值内部存着一对信息：**(具体类型, 具体值)**。装 Dog 时是 `(Dog, Dog{...})`，装 Cat 后变成 `(Cat, Cat{...})`。调用 `s.Speak()` 时，Go 按记录的具体类型去找对应的方法——这个"运行时才决定调谁"的机制，就是其他语言说的"多态"。
-
-</details>
 
 ## 本节小结
 

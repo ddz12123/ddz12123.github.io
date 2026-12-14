@@ -1,6 +1,5 @@
 # 4.1 方法
 
-> 本节目标：学会给类型定义方法，彻底分清值接收者和指针接收者——这是 Go 新手 bug 榜的第一名。
 
 ## 一、从一个问题开始：函数散落，名字越写越长
 
@@ -285,73 +284,6 @@ func main() {
 | `stu.SetScore undefined` | 方法名拼错，或方法是小写开头却在包外调用 | 检查拼写和首字母大小写 |
 | `invalid receiver type *[]int` | 接收者不能是指针的指针等非法写法（注意：具名切片类型如 `type Ints []int` 是可以定义方法的） | 接收者只能是本包的具名类型或其指针 |
 | 调了方法但字段没变（不报错） | 值接收者拿的是拷贝 | 接收者加 `*` |
-
-## 练习
-
-**1. 动手**：定义 `Rectangle` 结构体（Width、Height float64），完成：
-
-- 值接收者方法 `Area() float64` 求面积
-- 指针接收者方法 `Scale(factor float64)` 把长宽放大 factor 倍
-- 构造函数 `NewRectangle(w, h float64) *Rectangle`
-- `String() string` 方法，返回 `"矩形 3x4，面积 12"` 格式，用 `fmt.Println` 验证自动调用
-
-**2. 猜输出**：先别运行，判断打印结果。
-
-```go
-type Counter struct{ n int }
-
-func (c Counter) IncBad()   { c.n++ }
-func (c *Counter) IncGood() { c.n++ }
-
-func main() {
-    c := Counter{}
-    c.IncBad()
-    c.IncBad()
-    c.IncGood()
-    fmt.Println(c.n)
-}
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-输出 `1`。两次 `IncBad()` 是值接收者，改的都是拷贝，白改；只有 `IncGood()` 是指针接收者，真正把 n 从 0 改成 1。这题浓缩了本节最重要的坑。
-
-</details>
-
-**3. 修 bug**：下面的购物车"添加商品后总数还是 0"，找出问题并修复：
-
-```go
-type Cart struct {
-    Items []string
-}
-
-func (c Cart) Add(item string) {
-    c.Items = append(c.Items, item)
-}
-
-func main() {
-    cart := Cart{}
-    cart.Add("键盘")
-    cart.Add("鼠标")
-    fmt.Println(len(cart.Items))   // 0
-}
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-`Add` 是**值接收者**，方法里的 `c` 是 cart 的拷贝，`append` 的结果赋给了拷贝的 `Items` 字段，方法一结束就丢了。改成指针接收者：
-
-```go
-func (c *Cart) Add(item string) {
-    c.Items = append(c.Items, item)
-}
-```
-
-补充：3.1 讲过切片赋值共享底层数组，但共享的只是**已有的元素**；`append` 可能搬去新数组，而且 `c.Items = ...` 这个**赋值本身**落在拷贝的字段上——想让赋值生效，必须拿到原件，还是得指针接收者。
-
-</details>
 
 ## 本节小结
 

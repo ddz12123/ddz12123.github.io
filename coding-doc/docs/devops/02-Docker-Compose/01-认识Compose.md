@@ -168,47 +168,6 @@ services:
 
 这个写法在部署实战部分会反复用到。
 
-## 动手练习
-
-把第 05 章手动部署那套命令（建网络、建卷、`docker run` 起 db 和 api）改写成一个 `compose.yaml`，放到一个空目录里，用 `docker compose up -d` 跑起来，再用 `docker network ls` 确认 Compose 自动创建的网络。
-
-<details>
-<summary>参考答案</summary>
-
-```yaml
-services:
-  db:
-    image: mysql:8.0
-    restart: unless-stopped      # 顺手加上重启策略，比 05 章的手动版更进一步
-    environment:
-      MYSQL_ROOT_PASSWORD: "123456"
-    volumes:
-      - mysql-data:/var/lib/mysql
-
-  api:
-    image: myapi:1.0
-    restart: unless-stopped
-    ports:
-      - "8000:8000"
-    depends_on:
-      - db
-
-volumes:
-  mysql-data:
-```
-
-验证：
-
-```bash
-docker compose up -d        # 回显里能看到 网络和卷被自动创建
-docker network ls           # 多了一个 目录名_default 网络
-docker compose ps           # db、api 两个服务都是 Up
-```
-
-对比第 05 章：网络和卷不用手动建了，`--network` 参数消失了，整套配置还能直接进 Git——这就是 Compose 的价值。
-
-</details>
-
 ## 小结
 
 - Compose 把多容器的启动配置写进 `compose.yaml`，一条 `docker compose up -d` 拉起整套服务

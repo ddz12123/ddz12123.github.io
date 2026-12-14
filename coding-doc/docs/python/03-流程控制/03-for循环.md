@@ -128,46 +128,6 @@ for i in range(1, 11):
 
 例如"遍历列表里每个商品"用 for；"用户输错密码就一直重试"用 while。
 
-## 练习
-
-1. 用 for 循环打印 1~20 中所有能被 3 整除的数。
-2. 输入一个正整数 n，计算 n 的阶乘（1×2×…×n）。
-3. （挑战）打印如下图案（提示：`"*" * 数量` 可以重复字符串）：
-
-```
-*
-**
-***
-****
-*****
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-```python
-# 1
-for i in range(3, 21, 3):
-    print(i)
-# 或者：
-for i in range(1, 21):
-    if i % 3 == 0:
-        print(i)
-
-# 2
-n = int(input("输入正整数："))
-result = 1
-for i in range(1, n + 1):
-    result *= i
-print(result)
-
-# 3
-for i in range(1, 6):
-    print("*" * i)
-```
-
-</details>
-
 ## 本章小结
 
 - `for x in ...:` 挨个取出来处理，是最常用的循环

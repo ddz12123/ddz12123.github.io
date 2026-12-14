@@ -276,23 +276,6 @@ docker compose down        # 停止并删除容器（数据卷保留）
 docker compose down -v     # 连数据一起删，练习完清场用
 ```
 
-## 7. 这个练习里最常踩的坑
-
-**后端连不上数据库：`Can't connect to MySQL server on 'localhost'`？**
-容器里的 `localhost` 是容器自己。主机名必须写服务名 `mysql`、`redis`。
-
-**api 起来就崩：`Connection refused`？**
-MySQL 容器 Up 了但还在初始化。检查 `depends_on` 是否写了 `condition: service_healthy`，以及 mysql 服务有没有配 `healthcheck`——只写 `depends_on: [mysql]` 只等启动、不等就绪。
-
-**改了 `main.py` 刷新页面没变化？**
-自建镜像的代码是烙进镜像里的，改完必须 `docker compose up -d --build` 重新构建。
-
-**点按钮报 404？**
-检查 nginx 配置里 `proxy_pass http://api:8000/;` 结尾的 `/`：带 `/` 转发时会去掉 `/api` 前缀，正好对上后端的 `/visit` 路由；如果后端路由本身带 `/api` 前缀，则要去掉结尾的 `/`。
-
-**8080 端口被占了？**
-把 `ports` 改成别的，比如 `"8081:80"`，容器内的 80 不用动。同理服务间互访也不受影响——容器互访走的是内部端口，跟 `ports` 映射成多少无关，原理见 [数据卷与网络](../01-Docker基础/05-数据卷与网络.md) 的「该连哪个端口」一节。
-
 ## 小结
 
 - 多服务编排的正确节奏：**数据层 → 后端 → 前端/网关**，每加一层验证一层

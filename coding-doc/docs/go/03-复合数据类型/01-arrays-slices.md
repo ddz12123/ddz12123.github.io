@@ -1,6 +1,5 @@
 # 3.1 数组与切片
 
-> 本节目标：了解数组（定长），重点掌握切片（slice）——Go 中使用频率最高的数据结构。
 
 ## 一、从一个问题开始：存全班 40 个成绩
 
@@ -250,94 +249,6 @@ fmt.Println(grid[1][2])   // 6（第 2 行第 3 列）
 | `cannot use a (variable of type [3]int) as [4]int` | 数组长度是类型的一部分 | 长度不同的数组不能互相赋值 |
 | 改了 b，a 跟着变 | 切片赋值共享底层数组 | 独立副本用 `copy` |
 | `s[1:4]` 只有 3 个元素 | 左闭右开 | 长度 = 结束 − 开始 |
-
-## 练习
-
-**1. 动手**：创建空 int 切片，循环 append 1~10，打印切片和长度。
-
-**2. 动手**：给定 `s := []int{5, 3, 8, 1, 9}`，手写循环找最大最小值，再用 `slices.Max/Min` 验证。
-
-**3. 猜输出**：先别运行，猜猜打印什么？为什么？
-
-```go
-a := []int{1, 2, 3}
-b := a[:2]
-b[0] = 99
-fmt.Println(a)
-
-c := make([]int, len(a))
-copy(c, a)
-c[1] = -1
-fmt.Println(a)
-```
-
-**4. 修 bug**：下面的函数想收集切片里的偶数，你以为结果会为空、其实连编译都过不了，找出原因：
-
-```go
-func evens(nums []int) []int {
-    result := []int{}
-    for _, n := range nums {
-        if n%2 == 0 {
-            append(result, n)
-        }
-    }
-    return result
-}
-```
-
-**5. 挑战**：写函数 `reverse(s []int) []int` 返回**逆序的新切片**（要求不改动原切片——想想该用什么防共享）。
-
-<details>
-<summary>点击查看答案</summary>
-
-```go
-// 1
-var s []int
-for i := 1; i <= 10; i++ {
-    s = append(s, i)
-}
-fmt.Println(s, len(s))   // [1 2 3 4 5 6 7 8 9 10] 10
-
-// 2
-s := []int{5, 3, 8, 1, 9}
-min, max := s[0], s[0]
-for _, v := range s {
-    if v < min {
-        min = v
-    }
-    if v > max {
-        max = v
-    }
-}
-fmt.Println(min, max)    // 1 9
-fmt.Println(slices.Min(s), slices.Max(s))   // 再用标准库验一遍：同样输出 1 9（需要 import "slices"，Go 1.21+）
-```
-
-**3. 输出：**
-
-```
-[99 2 3]    ← b 是 a 上的窗口，共享底层数组，改 b[0] 就是改 a[0]
-[99 2 3]    ← c 是 copy 出来的独立副本，改 c 不影响 a
-```
-
-**4.** `append(result, n)` 的返回值没有接收——编译器会报 `append(result, n) (value of type []int) is not used`。改成：
-
-```go
-result = append(result, n)
-```
-
-```go
-// 5
-func reverse(s []int) []int {
-    result := make([]int, len(s))
-    for i, v := range s {
-        result[len(s)-1-i] = v   // 直接写新切片，不碰原切片
-    }
-    return result
-}
-```
-
-</details>
 
 ## 本节小结
 

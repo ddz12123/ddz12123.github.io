@@ -1,6 +1,5 @@
 # 4.4 泛型入门
 
-> 本节目标：看懂并会写基本的泛型代码。泛型是 Go 1.18（2022 年）才加入的特性，新手掌握基础、会用标准库即可。
 
 ## 一、引入：同一个函数抄了三遍
 
@@ -224,44 +223,6 @@ func Contains[S ~[]E, E comparable](s S, v E) bool
 | `type float64 of b does not match inferred type int for T` | 已声明类型的实参推断出了两种不同的 T（注意无类型常量如 `Max(3, 2.5)` 不报错：2.5 把 T 定成 float64、3 被适配成浮点数） | 实参类型统一，或显式转换 `Max(float64(a), b)` |
 | `cannot use generic type Stack[T any] without instantiation` | 声明泛型类型变量时没写具体类型 | `var s Stack[int]`，别只写 `Stack` |
 | `[]int does not satisfy comparable` 之类 satisfy 报错（注意 int 本身满足 comparable，真反例是切片/map 这类不可比较类型） | 实参类型不在约束清单里 | 检查约束是否漏了这个类型 |
-
-## 练习
-
-**1. 动手**：写泛型函数 `Reverse[T any](s []T) []T`，返回逆序的**新**切片（提示：make 一个同长切片，倒着填），用 `[]int` 和 `[]string` 各测一次。
-
-**2. 动手**：写泛型函数 `Keys[K comparable, V any](m map[K]V) []K`，返回 map 的所有键——这是 3.2 "收集键"套路的泛型版。为什么 K 的约束必须是 comparable 而不能是 any？
-
-<details>
-<summary>点击查看答案</summary>
-
-原因卡在**定义处**：`map[K]V` 这个类型本身就要求 K 可比较；K 若写成 any，编译器在定义函数签名那一刻就报 `invalid map key type K (missing comparable constraint)`——不是“传参时才发现键是切片”，而是这个函数根本定义不出来。写 `K comparable` 正是把 map 对键的要求显式声明出来。
-
-</details>
-
-**3. 猜输出**：先别运行，判断结果。
-
-```go
-func Double[T int | string](v T) T {
-    return v + v
-}
-
-func main() {
-    fmt.Println(Double(3))
-    fmt.Println(Double("go"))
-}
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-```
-6
-gogo
-```
-
-能编译！因为约束里的 int 和 string **都支持 `+`**（int 相加、string 拼接），函数体合法。T 是 int 时 `3+3=6`，是 string 时 `"go"+"go"="gogo"`——同一份代码，两种语义。如果约束里混进 `bool`（不支持 `+`），整个函数直接编译失败。
-
-</details>
 
 ## 本节小结
 

@@ -1,6 +1,5 @@
 # 6.3 常用标准库速览
 
-> 本节目标：认识日常开发最高频的几个标准库。不用背，知道"有这个东西、大概怎么用"，需要时回来查。
 
 Go 标准库开箱即用：许多其他语言需要安装第三方库的功能，Go 标准库直接提供。本章按"函数表 + 短例子"组织，当速查手册用，每张表后附一句"怎么读"。
 
@@ -248,6 +247,59 @@ func main() {
 
 运行后浏览器访问 `http://localhost:8080` 即可。Web 开发是学完本教程后的绝佳进阶方向。
 
+## 九、net/http 客户端：把数据拿回来
+
+本节是客户端：主动请求服务器并读取响应。最短写法是 `http.Get`，请求第八节的服务器（先启动该程序）：
+
+```go
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+)
+
+func main() {
+	resp, err := http.Get("http://localhost:8080/")
+	if err != nil {
+		fmt.Println("请求失败:", err)
+		return
+	}
+	defer resp.Body.Close()          // 拿到响应第一件事：安排关闭，别漏
+
+	fmt.Println("状态码:", resp.StatusCode)   // 200
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		fmt.Println("读取失败:", err)
+		return
+	}
+	fmt.Print(string(body))          // Hello, Web!
+}
+```
+
+注意三点：
+
+1. **先判 `err`，再判状态码**：网络不通时 `err` 才非空；服务器回 404/500 时 `err` 依然是 `nil`，只判 `err` 会把报错当成功。
+2. **拿到 `resp` 立刻 `defer resp.Body.Close()`**：Body 是网络连接，漏关会慢慢耗尽连接资源。
+3. **响应体本身也要读**：`io.ReadAll(resp.Body)` 把 []byte 读出来，转 `string(...)` 就是文本，原样就是 JSON 的话再用本节第五节的 `json.Unmarshal` 解析。
+
+发带请求体的数据用 `http.Post`（发字符串/JSON），或者要自定义请求头、超时时用 `http.Client`：
+
+下面两段沿用上一块的导入（若它不在你的文件里，再补上 `strings` 和 `time` 两个包），且不能对着同一个 `resp` 连写两次 `:=`：
+
+```go
+// POST 一段 JSON 文本（同一台服务器，返回的仍是 Hello, Web!）
+resp, err := http.Post("http://localhost:8080/", "application/json",
+	strings.NewReader(`{"title":"学 Go"}`))
+
+// 怕对方迟迟不回包，用 Client 给请求整个设个超时上限
+client := &http.Client{Timeout: 2 * time.Second}
+resp, err = client.Get("http://localhost:8080/")   // 复用上面的 resp/err，所以是 = 不是 :=
+```
+
+> 第二个参数 `application/json` 是请求头 `Content-Type`，告诉对方"我发的是 JSON"。对方服务器不看这个头也照样能处理（比如第八节那个只回固定文本的 handler），但真实接口经常靠它决定如何解析请求体，需如实填写。
+
 ## 怎么查标准库文档？
 
 - 官方文档：<https://pkg.go.dev/std>（许多常用函数附有可运行示例，并非每个函数都有）
@@ -263,48 +315,16 @@ func main() {
 | JSON 序列化结果里字段**静默消失**，不报任何错 | 字段名小写开头，json 包无法访问未导出字段 | 字段名首字母必须大写 |
 | Unmarshal 后结构体还是零值（有时还误以为成功） | 第二个参数没传指针：Unmarshal 其实返回了 `non-pointer` 错误，只是被你忽略了 | 参数写 `&u2`，并检查返回的 err |
 | `Format` 原样输出 `yyyy-MM-dd` 这串字符 | Go 的模板按参考时间片段解析，不认识 `yyyy` | 模板用参考时间片段拼，如 `2006-01-02`（可以用子集，不必写全） |
+| 接口明确报错了程序却当成功处理 | 只判了 `err`，没判 `resp.StatusCode`（404/500 时 `err` 仍是 nil） | `err` 判断后紧接着看状态码 |
+| 连接越用越少、时不时超时 | `http.Get` 后忘了 `resp.Body.Close()`，连接没归还 | 拿到 `resp` 立刻 `defer resp.Body.Close()` |
 
 ---
-
-## 练习
-
-1. 写程序统计一句英文句子中每个单词的出现次数，按字母序输出（综合 strings + map + 排序）。
-2. 写程序把一个 `[]User` 序列化成 JSON 写入 `users.json` 文件，再读出来反序列化并打印（json + os）。
-3. 写交互程序：提示用户输入生日（如 2000-01-01），计算并输出已经活了多少天（bufio + time）。
-
-<details>
-<summary>点击查看答案（要点）</summary>
-
-**1. 词频统计**：`words := strings.Fields(s)` 按空白拆词（比 Split 稳，连续空格也能正确处理）→ `for _, w := range words { counts[w]++ }`（map 取不存在的 key 得零值，直接 `++` 即可）→ 排序输出：
-
-```go
-keys := make([]string, 0, len(counts))
-for k := range counts {
-    keys = append(keys, k)
-}
-slices.Sort(keys)           // 需要 import "slices"（Go 1.21+）
-for _, k := range keys {
-    fmt.Println(k, counts[k])
-}
-```
-
-**2. JSON 落盘再读回**：`data, _ := json.MarshalIndent(users, "", "  ")` 带缩进序列化 → `os.WriteFile("users.json", data, 0644)` 写入 → `raw, err := os.ReadFile("users.json")` 读回 → `json.Unmarshal(raw, &got)` 反序列化（**第二个参数必须传指针 `&got`**）→ 打印验证和原来一致。
-
-**3. 活了多少天**：`birth, err := time.ParseInLocation("2006-01-02", input, time.Local)` 按本地时区把生日解析到当天零点 → 生日在过去，`time.Until(birth)` 算出来是**负数**，记得取负。注意别用 `time.Parse`：它返回的是 UTC 零点，拿本地时间去减，在本地凌晨 0–8 点之间会少算 1 天。
-
-```go
-days := int(-time.Until(birth).Hours() / 24)
-fmt.Printf("已经活了 %d 天\n", days)
-```
-
-（`time.Since(birth)` 等价于 `-time.Until(birth)`，用哪个都行。注意处理 Parse 的 err——用户输入"2000/01/01"会解析失败。）
-
-</details>
 
 ## 本节小结
 
 - 日常 Top5：`strings` 拆拼替换、`strconv` 数字字符串互转、`time` 时间、`os` 文件、`encoding/json` 序列化——记不住 API 正常，知道有它、会查文档就是本事
 - JSON 三步走：结构体打 tag → `Marshal` 出去 → `Unmarshal`（传指针）回来
 - 时间格式化用参考时间 `2006-01-02 15:04:05`，不是 yyyy-MM-dd
+- HTTP 客户端：`http.Get` 拿响应 → 先判 `StatusCode` → `defer Body.Close()` 后 `io.ReadAll` 读内容；怕卡住就给 `http.Client` 设 `Timeout`
 
-下一节，把所学全部串起来：[6.4 实战项目：命令行待办清单](04-project-todo-cli.md)
+下一章进入数据库操作：[7.1 认识 GORM 与连接数据库](../07-GORM数据库操作/01-gorm-intro.md)

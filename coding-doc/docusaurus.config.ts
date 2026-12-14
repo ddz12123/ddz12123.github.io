@@ -9,7 +9,7 @@ const baseUrl = '/coding-doc/';
 
 const config: Config = {
   title: '编程学习文档',
-  tagline: 'Python / Go / Gin / MySQL / Redis / FastAPI / SQLAlchemy / DevOps 入门到实战教程',
+  tagline: 'Python / Go / Gin / MySQL / MongoDB / Redis / FastAPI / SQLAlchemy / DevOps 入门到实战教程',
   favicon: 'img/logo.svg',
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
@@ -107,7 +107,7 @@ const config: Config = {
         generateLLMsTxt: true,
         generateLLMsFullTxt: true,
         title: '编程学习文档',
-        description: 'Python / Go / Gin / MySQL / Redis / FastAPI / SQLAlchemy / DevOps 入门到实战教程',
+        description: 'Python / Go / Gin / MySQL / MongoDB / Redis / FastAPI / SQLAlchemy / DevOps 入门到实战教程',
       },
     ],
   ],
@@ -139,13 +139,42 @@ const config: Config = {
         src: 'img/logo.svg',
       },
       items: [
-        {type: 'docSidebar', sidebarId: 'pythonSidebar', position: 'left', label: 'Python'},
-        {type: 'docSidebar', sidebarId: 'goSidebar', position: 'left', label: 'Go'},
-        {type: 'docSidebar', sidebarId: 'ginSidebar', position: 'left', label: 'Gin'},
-        {type: 'docSidebar', sidebarId: 'mysqlSidebar', position: 'left', label: 'MySQL'},
-        {type: 'docSidebar', sidebarId: 'redisSidebar', position: 'left', label: 'Redis'},
-        {type: 'docSidebar', sidebarId: 'fastapiSidebar', position: 'left', label: 'FastAPI'},
-        {type: 'docSidebar', sidebarId: 'sqlalchemySidebar', position: 'left', label: 'SQLAlchemy'},
+        // 按语言分类：Go / Python / 数据库 三个下拉，DevOps 单独直达
+        {
+          type: 'dropdown',
+          label: 'Go',
+          position: 'left',
+          to: '/docs/go/',
+          activeBaseRegex: '^/docs/(go|gin)/',
+          items: [
+            {label: 'Go', to: '/docs/go/'},
+            {label: 'Gin', to: '/docs/gin/'},
+          ],
+        },
+        {
+          type: 'dropdown',
+          label: 'Python',
+          position: 'left',
+          to: '/docs/python/',
+          activeBaseRegex: '^/docs/(python|fastapi|sqlalchemy)/',
+          items: [
+            {label: 'Python', to: '/docs/python/'},
+            {label: 'FastAPI', to: '/docs/fastapi/'},
+            {label: 'SQLAlchemy', to: '/docs/sqlalchemy/'},
+          ],
+        },
+        {
+          type: 'dropdown',
+          label: '数据库',
+          position: 'left',
+          to: '/docs/mysql/',
+          activeBaseRegex: '^/docs/(mysql|mongodb|redis)/',
+          items: [
+            {label: 'MySQL', to: '/docs/mysql/'},
+            {label: 'MongoDB', to: '/docs/mongodb/'},
+            {label: 'Redis', to: '/docs/redis/'},
+          ],
+        },
         {type: 'docSidebar', sidebarId: 'devopsSidebar', position: 'left', label: 'DevOps'},
         {
           type: 'dropdown',
@@ -176,6 +205,7 @@ const config: Config = {
           title: '数据库',
           items: [
             {label: 'MySQL 教程', to: '/docs/mysql/'},
+            {label: 'MongoDB 教程', to: '/docs/mongodb/'},
             {label: 'Redis 教程', to: '/docs/redis/'},
             {label: 'SQLAlchemy 教程', to: '/docs/sqlalchemy/'},
           ],

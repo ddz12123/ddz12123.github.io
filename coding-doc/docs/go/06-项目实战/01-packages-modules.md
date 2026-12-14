@@ -1,6 +1,5 @@
 # 6.1 包与模块管理
 
-> 本节目标：学会把代码拆分成多个文件、多个包，真正理解 package 和 import。
 
 ## 一、包与模块：Go 的两级组织单位
 
@@ -295,73 +294,6 @@ myapp/
 | `import cycle not allowed` | A 导入 B、B 又导入 A，形成循环依赖 | 把公共部分抽到第三个包 |
 
 ---
-
-## 练习
-
-1. 创建项目 `shapes`，包含 `geometry` 子包，实现 `RectArea(w, h float64)` 和 `CircleArea(r float64)`，在 main.go 中调用。
-2. 在 `geometry` 包加一个小写的辅助函数，在 main.go 里尝试调用，观察编译报错信息。
-3. 把之前章节的"银行账户"示例改造成独立的 `account` 包：`Account` 结构体、`Deposit`、`Withdraw` 公开，内部校验逻辑用小写函数。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.** 目录 `shapes/geometry/geometry.go`（`package geometry`），导出 `RectArea` 和 `CircleArea`；main.go 里 `import "shapes/geometry"` 后 `fmt.Println(geometry.RectArea(3, 4), geometry.CircleArea(1))`（使用 `go run .` 运行）。公式：矩形 `w*h`，圆 `math.Pi * r * r`。
-
-**2.** 在 geometry 包里写 `func helper() {}`，main.go 调用 `geometry.helper()`，真实报错（行列号随你 main.go 的具体写法而变，核心信息是 `undefined: geometry.helper`）：
-
-```text
-./main.go:10:26: undefined: geometry.helper
-```
-
-函数存在却报 undefined：Go 的小写标识符 = 私有，包外不可见。（旧版 Go 的报错文案是 `cannot refer to unexported name`，含义相同。）
-
-**3. 参考结构：**
-
-```go
-// account/account.go
-package account
-
-import "errors"
-
-type Account struct {
-    owner   string // 小写：外部改不了持有人
-    balance int    // 金额用"分"存整数（2.2 节的纪律）
-}
-
-func New(owner string) *Account {
-    return &Account{owner: owner}
-}
-
-func (a *Account) Deposit(amount int) error {
-    if !a.positive(amount) {
-        return errors.New("金额必须为正")
-    }
-    a.balance += amount
-    return nil
-}
-
-func (a *Account) Withdraw(amount int) error {
-    if !a.positive(amount) {
-        return errors.New("金额必须为正")
-    }
-    if amount > a.balance {
-        return errors.New("余额不足")
-    }
-    a.balance -= amount
-    return nil
-}
-
-func (a *Account) Balance() int {
-    return a.balance
-}
-
-// positive 小写：内部校验逻辑，包外不可见
-func (a *Account) positive(n int) bool {
-    return n > 0
-}
-```
-
-</details>
 
 ## 本节小结
 

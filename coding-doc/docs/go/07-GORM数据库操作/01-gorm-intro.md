@@ -1,10 +1,9 @@
 # 7.1 认识 GORM：让 Go 读写数据库
 
-> 本节目标：理解 ORM 是什么，学会安装 GORM、连接 MySQL、定义数据模型并自动建表。
 
 ## 一、为什么需要 GORM？
 
-上一章的待办清单，数据存在 `todos.json` 文件里。自己玩没问题，放到真实业务里立刻露馅：
+把数据存在本地 JSON 文件里，单机小规模使用没问题，但有几个绕不过去的缺点：
 
 - 数据量一大，每次都要整个文件读进来再写回去，越来越慢
 - 多个人同时用，互相覆盖
@@ -212,23 +211,6 @@ DB.Where("status = ?", 1).Order("id DESC").Limit(10).Find(&users)
 | 中文/emoji 存进去变问号 | DSN 或库的字符集不是 utf8mb4 | DSN 加 `charset=utf8mb4`，建库时也指定 |
 
 ---
-
-## 练习
-
-1. 建库 `gotest`，跑通连接和 `AutoMigrate`，再用 MySQL 客户端执行 `DESC users;`，对照第四节的映射规则看生成的表结构。
-2. 给 `User` 加一个 `Age int` 字段，重新运行程序，验证 `AutoMigrate` 自动补了列；再删掉一个字段跑一遍，验证"只增不删"。
-3. 思考：`Password` 和 `DeletedAt` 都写了 `json:"-"`，它们各自防的是什么？
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.** 表名是 `users`（蛇形复数）；列名全是蛇形小写；`id` 是主键自增；`username` 是 varchar(64) 且唯一索引；`created_at`/`updated_at` 是 datetime，且 `deleted_at` 上有索引（因为 `gorm.DeletedAt` 字段建议配 `gorm:"index"`）。
-
-**2.** 加字段后再运行，`DESC users` 能看到新列 `age`，旧数据该列是 NULL/默认值。删掉字段再跑，表里那一列**还在**——AutoMigrate 只增不删，防止误删数据。真要删列用 `DB.Migrator().DropColumn(&model.User{}, "age")`。
-
-**3.** `Password` 的 `json:"-"` 防**序列化泄露**：API 返回用户信息时不能带密码（但数据库里必须存）。`DeletedAt` 的 `json:"-"` 防**内部实现外泄**：删除时间戳属于 ORM 的实现细节，前端不需要知道。
-
-</details>
 
 ## 本节小结
 

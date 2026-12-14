@@ -1,6 +1,5 @@
 # 5.2 channel 通道
 
-> 本节目标：学会用 channel 在 goroutine 之间传递数据，理解阻塞行为，掌握 for range 和 select。
 
 ## 一、为什么需要 channel：goroutine 之间要"传话"
 
@@ -404,73 +403,6 @@ func main() {
 | `panic: send on closed channel` | 往已经关闭的 channel 里塞数据 | close 只能由**发送方**调用一次；发完数据再 close，之后绝不发送 |
 | `panic: close of closed channel` | 同一个 channel close 了两次 | 只在发送方 close 一次；多处收尾时改用单独的 done channel 协调 |
 | `var ch chan int` 忘了 make，程序卡死无任何输出 | 这是 nil channel：单独收发都会**永久阻塞**（放进 select 时则该分支永不就绪） | 声明+创建一步到位：`ch := make(chan int)` |
-
-## 练习
-
-**1.** 启动一个 goroutine 计算 1~100 的和，通过 channel 把结果传回主 goroutine 打印。
-
-**2.** 写生产者-消费者：生产者发送 10 个随机数后 close，消费者用 for range 接收并打印。
-
-**3.** 用 `select` + `time.After` 实现：等待一个 2 秒后才发数据的 channel，超时时间设 1 秒，观察超时分支被触发；再把超时改成 3 秒，观察正常拿到数据。
-
-**4.** 把工作池示例改成 5 个工人处理 20 个任务，运行观察任务分配。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1. 求和交给 goroutine，结果走 channel：**
-
-```go
-package main
-
-import "fmt"
-
-func sum(ch chan int) {
-    total := 0
-    for i := 1; i <= 100; i++ {
-        total += i
-    }
-    ch <- total              // 算完把结果交出去
-}
-
-func main() {
-    ch := make(chan int)
-    go sum(ch)
-    fmt.Println("1+2+...+100 =", <-ch)    // 5050
-}
-```
-
-**2. 生产者发完就 close：**
-
-```go
-package main
-
-import (
-    "fmt"
-    "math/rand"
-)
-
-func main() {
-    ch := make(chan int)
-
-    go func() {              // 生产者
-        for i := 0; i < 10; i++ {
-            ch <- rand.Intn(100)
-        }
-        close(ch)            // 不 close，消费者的 range 会永远等
-    }()
-
-    for v := range ch {      // 消费者
-        fmt.Println(v)
-    }
-}
-```
-
-**3.** 超时 1 秒、数据 2 秒才到：1 秒时 `time.After` 先就绪，走**超时分支**，打印"超时了，不等了！"；改成 3 秒：2 秒时数据先到，走**结果分支**，正常拿到数据。select 哪个分支先就绪走哪个——这就是超时控制的全部原理。
-
-**4.** 把工人循环改成 `w <= 5`、任务循环改成 `j <= 20`，并记得把 `results` 缓冲同步改大（容量至少 20，如 `make(chan int, 20)`）——原示例主 goroutine 是先 `wg.Wait()` 再收结果，20 个结果只给 10 格缓冲时第 11 个结果起 worker 就会全部卡在发送上死锁（可亲手把缓冲改回 10 跑一次看看）。改对后观察：20 个任务被 5 个工人瓜分，谁抢到几个由调度决定；总耗时约 20/5 × 100ms = 400ms；结果总和恒为 2×(1+2+...+20) = **420**——并发改变速度，不改变结果。
-
-</details>
 
 ## 本节小结
 

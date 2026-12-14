@@ -1,6 +1,5 @@
 # 1.4 Go 命令与模块初识
 
-> 本节目标：认识日常开发中最常用的 go 命令，理解 go.mod 和 go.sum 的作用，掌握新项目的标准开局流程。
 
 Go 安装好之后，你就拥有了一个全能的 `go` 命令。日常开发 90% 的操作都通过它完成。它的结构很有规律，先拆解一下：
 
@@ -171,37 +170,6 @@ go vet ./...   # 静态检查，找出可疑代码（比如格式化占位符用
 | 手改 go.mod 里的版本号、删除 go.sum | 用普通文本编辑的习惯硬改配置文件 | 改依赖一律用 `go get`/`go mod tidy`/`go mod edit` 命令，go.sum 别删；提交代码时两个文件一起带上 |
 | 混淆 go get 与 go install | 两者用途不同 | `go get` 装项目依赖；`go install` 装全局命令行工具 |
 | 依赖下载失败 | GOPROXY 未配置国内镜像 | 见 1.2 节的 GOPROXY 配置 |
-
-## 练习
-
-**1. 动手**：新建一个项目 `colortest`，按"标准开局"三步走，然后使用 `github.com/fatih/color` 库打印几行彩色文字。
-
-**2. 动手**：执行 `go env GOPROXY`，确认你的代理配置是否生效。
-
-**3. 动手**：故意把 `go.mod` 里的 `require` 行删掉，运行 `go run .` 看报错，然后用 `go mod tidy` 修复它。
-
-<details>
-<summary>点击查看练习 3 答案</summary>
-
-删掉 require 行后，`go run .` 的真实报错：
-
-```text
-main.go:3:8: no required module provides package github.com/fatih/color; to add it:
-        go get github.com/fatih/color
-```
-
-含义：代码 import 了 color 包，但 `go.mod` 里没有它的依赖记录，Go 不知道去哪找——报错同时给出了修复命令。
-
-用 tidy 修复：
-
-```bash
-go mod tidy    # 扫描代码：import 用到但 go.mod 没记的依赖，自动下载并补回 require 行
-go run .       # 又能跑了，彩色文字回来了
-```
-
-**依赖报错，先跑 `go mod tidy`。**
-
-</details>
 
 ## 本节小结
 

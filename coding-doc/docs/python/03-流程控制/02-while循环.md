@@ -96,41 +96,6 @@ while num <= 100:
 print(f"1 加到 100 等于 {total}")    # 5050
 ```
 
-## 练习
-
-1. 用 while 打印 1 ~ 10 中的所有偶数。
-2. 写一个"密码重试"程序：让用户输入密码，密码是 `123456`。输对了输出"欢迎"并结束；输错了提示"密码错误"并继续让他输（用 `while True` + `break`）。
-3. （挑战）计算 1×2×3×…×10 的结果（阶乘）。
-
-<details>
-<summary>点击查看答案</summary>
-
-```python
-# 1
-n = 2
-while n <= 10:
-    print(n)
-    n += 2
-
-# 2
-while True:
-    pwd = input("请输入密码：")
-    if pwd == "123456":
-        print("欢迎")
-        break
-    print("密码错误")
-
-# 3
-result = 1
-n = 1
-while n <= 10:
-    result *= n
-    n += 1
-print(result)   # 3628800
-```
-
-</details>
-
 ## 本章小结
 
 - `while 条件:` 条件成立就一直重复

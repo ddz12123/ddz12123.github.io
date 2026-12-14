@@ -1,6 +1,5 @@
 # 2.5 函数
 
-> 本节目标：掌握函数定义与调用、多返回值（Go 的招牌）、defer 延迟执行。
 
 ## 一、引入：为什么需要函数
 
@@ -343,120 +342,6 @@ fmt.Println(count)     // 0，不是 11 —— 不报错的错
 | `not enough arguments in call` | Go 没有默认参数，参数一个都不能少 | 调用时传全参数 |
 | 内层改了变量外层没变 | `:=` 在内层块新建了同名变量 | 内层改用 `=` |
 | defer 打印的是旧值 | defer 参数在声明时就定格了 | 需要最新值就不要依赖 defer 参数 |
-
-## 练习
-
-**1. 动手**：写函数 `max(a, b int) int` 返回较大值；再写 `minMax(nums []int) (int, int)` 同时返回最小值和最大值（假设至少传一个元素；空切片时答案里的 `nums[0]` 会 panic）。
-
-**2. 动手**：写函数 `safeDivide(a, b float64) (float64, error)`，除数为零时返回错误，在 main 里用 `if err != nil` 模板处理。
-
-**3. 猜输出**：先别运行，写出打印顺序和内容。
-
-```go
-func main() {
-    for i := 0; i < 3; i++ {
-        defer fmt.Println(i)
-    }
-    fmt.Println("main 结束")
-}
-```
-
-**4. 修 bug**：下面的代码有 2 处编译错误：
-
-```go
-func grade(score int) string {
-    if score >= 60 {
-        return "及格"
-    }
-}
-
-func main() {
-    result := divide(10, 2)
-    fmt.Println(grade(59), result)
-}
-
-func divide(a, b int) (int, int) {
-    return a / b, a % b
-}
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.**
-
-```go
-func max(a, b int) int {
-    if a > b {
-        return a
-    }
-    return b
-}
-
-func minMax(nums []int) (int, int) {
-    min, max := nums[0], nums[0]
-    for _, n := range nums {
-        if n < min {
-            min = n
-        }
-        if n > max {
-            max = n
-        }
-    }
-    return min, max
-}
-```
-
-**2.**
-
-```go
-func safeDivide(a, b float64) (float64, error) {
-    if b == 0 {
-        return 0, fmt.Errorf("除数不能为零")
-    }
-    return a / b, nil
-}
-
-func main() {
-    result, err := safeDivide(10, 0)
-    if err != nil {
-        fmt.Println("出错了：", err)
-        return
-    }
-    fmt.Println(result)
-}
-```
-
-**3. 输出：**
-
-```
-main 结束
-2
-1
-0
-```
-
-defer 都攒到 main 返回前才执行，且后进先出；每个 defer 声明时的 i 值（0、1、2）被分别定格。
-
-**4. 两处错误：**
-
-```go
-func grade(score int) string {
-    if score >= 60 {
-        return "及格"
-    }
-    return "不及格"          // ① missing return：补上 score < 60 的路径
-}
-
-func main() {
-    result, r := divide(10, 2)   // ② divide 返回两个值，必须全接收（或用 _）
-    fmt.Println(grade(59), result, r)
-}
-```
-
-③ 逻辑问题在哪？其实**没有独立的逻辑问题**——`grade(59)` 原本因缺 return 编译不过，补上之后逻辑本来就对（59 < 60，返回"不及格"）。这题真正的收获是：编译器强制把每条路径都想清楚，"想漏路径"在源头就被拦下，这是 Go 与动态语言的重要差异。
-
-</details>
 
 ## 本节小结
 

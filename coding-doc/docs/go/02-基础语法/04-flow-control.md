@@ -1,6 +1,5 @@
 # 2.4 流程控制
 
-> 本节目标：掌握 if、for、switch。记住一个 Go 冷知识：循环只有 for 一种。
 
 程序默认从上到下顺序执行。流程控制让程序会**选择**（if / switch）、会**重复**（for）。Go 在这里做了大量减法：没有 while、没有三元运算符、switch 子句结束默认不用 break（显式写 break 也可以，它只跳出 switch 本身）。
 
@@ -294,118 +293,6 @@ Go 保留了 `goto`，但正式代码几乎不用，本教程不使用。
 | `for x := range` 打印出 0 1 2 | 只写一个变量拿到的是索引 | 要值写 `for _, x :=` |
 | switch 只执行了一个 case | 不是 bug，Go 自动 break | 这是特性 |
 | `missing condition in if statement` | if 初始化语句后忘了写分号或条件 | 补全 `if 语句; 条件` |
-
-## 练习
-
-**1. 动手**：打印 1~100 中所有能被 3 整除的数（一行一个太长，用 `fmt.Print(i, " ")`）。
-
-**2. 动手**：写一个 switch，根据月份（1-12）打印对应季节（提示：一个 case 可匹配多个值）。
-
-**3. 猜输出**：先别运行，写出输出。
-
-```go
-sum := 0
-for i := 1; i <= 5; i++ {
-    if i == 3 {
-        continue
-    }
-    sum += i
-}
-fmt.Println(sum)
-
-nums := []int{10, 20, 30}
-for n := range nums {
-    fmt.Print(n, " ")
-}
-```
-
-**4. 修 bug**：下面的代码有 2 处错误（1 处编译错误、1 处逻辑错误）：
-
-```go
-score := 95
-switch {
-case score >= 60:
-    fmt.Println("及格")
-case score >= 90:
-    fmt.Println("优秀")
-}
-if score == 100 {
-    fmt.Println("满分")
-}
-else {
-    fmt.Println("不是满分")
-}
-```
-
-**5. 挑战**：打印九九乘法表（提示：双重 for + `fmt.Printf("%d*%d=%d ", ...)`，外层控制行）。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.**
-
-```go
-for i := 1; i <= 100; i++ {
-    if i%3 == 0 {
-        fmt.Print(i, " ")
-    }
-}
-```
-
-**2.**
-
-```go
-month := 4
-switch month {
-case 3, 4, 5:
-    fmt.Println("春")
-case 6, 7, 8:
-    fmt.Println("夏")
-case 9, 10, 11:
-    fmt.Println("秋")
-case 12, 1, 2:
-    fmt.Println("冬")
-default:
-    fmt.Println("月份不合法")
-}
-```
-
-**3. 输出：**
-
-```
-12       ← 1+2+4+5（i==3 被 continue 跳过）
-0 1 2    ← range 只写一个变量拿到的是索引，不是 10 20 30
-```
-
-**4. 两处错误：**
-
-```go
-score := 95
-switch {
-case score >= 90:              // ① 逻辑错误：条件要从严到宽排，
-    fmt.Println("优秀")         //    原来 95 会先命中 >=60 打印"及格"
-case score >= 60:
-    fmt.Println("及格")
-}
-if score == 100 {
-    fmt.Println("满分")
-} else {                       // ② 编译错误：else 必须跟在 } 后面
-    fmt.Println("不是满分")
-}
-```
-
-**5.**
-
-```go
-for i := 1; i <= 9; i++ {
-    for j := 1; j <= i; j++ {
-        fmt.Printf("%d*%d=%-2d ", j, i, i*j)
-    }
-    fmt.Println()
-}
-```
-
-</details>
 
 ## 本节小结
 

@@ -187,34 +187,6 @@ docker run --rm -v myapp_redis-data:/data -v /backup:/backup alpine \
 - [ ] 自动备份 + 定期验证备份能恢复
 - [ ] 升级镜像版本前先备份（`docker compose pull` 之前）
 
-## 动手练习
-
-亲自踩一遍「首次初始化」这个高频坑，再学会正确的改密方式：
-
-1. 正常启动后，`vim .env` 把 `MYSQL_ROOT_PASSWORD` 改成一个新密码，`docker compose up -d` 重启 MySQL
-2. 用**新密码**登录：`docker compose exec mysql mysql -uroot -p`——观察报什么错
-3. 用**旧密码**再登录一次——居然能进去，说明环境变量并没有改掉已有密码
-4. 思考：想真正换密码应该怎么做？
-
-<details><summary>参考答案</summary>
-
-第 2 步会报 `ERROR 1045 (28000): Access denied for user 'root'@'localhost' (using password: YES)`；第 3 步旧密码直接登进去——`MYSQL_ROOT_PASSWORD` 只在**数据卷为空的首次启动**时生效，之后改它再重启，MySQL 里的真实密码纹丝不动。
-
-正确改密用 SQL（先拿旧密码登进去）：
-
-```bash
-docker compose exec mysql mysql -uroot -p    # 输旧密码
-```
-
-```sql
-ALTER USER 'root'@'%' IDENTIFIED BY '新密码';
-FLUSH PRIVILEGES;
-```
-
-改完后把 `.env` 里的 `MYSQL_ROOT_PASSWORD` 同步成新密码：这个变量虽然不再影响已初始化的库，但备份脚本和文档还要靠它跟「真实状态」保持一致。
-
-</details>
-
 ## 小结
 
 - 数据库容器的命根子是**命名卷**：`mysql-data`、`redis-data` 在，数据就在

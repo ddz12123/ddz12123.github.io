@@ -137,6 +137,8 @@ session.execute(delete(User).where(User.age < 18)); session.commit()  # 批量
 
 ## 五、过滤 / 排序 / 分页
 
+下面都是接在 `select(...)` 之后的链式片段，拼到查询语句上读：
+
 ```python
 # 比较
 .where(User.age == 25)  .where(User.age != 25)  .where(User.age >= 18)
@@ -163,6 +165,8 @@ from sqlalchemy import and_, or_, not_
 
 ## 六、连接 / 聚合 / 子查询
 
+下面是可拼接到查询上的语句，其中聚合函数那几行是并列罗列的函数清单，抄的时候按需取一两行接进 `select(...)` 里：
+
 ```python
 # JOIN
 select(Post).join(Post.author).where(User.name == "张三")
@@ -174,8 +178,8 @@ func.count(User.id)  func.sum(X)  func.avg(X)  func.max(X)  func.min(X)
 func.coalesce(X, 0)  func.date(User.created_at)
 
 # 分组
-(select(User.city, func.count(User.id).label("cnt"))
- .group_by(User.city).having(func.count(User.id) > 2))
+select(User.city, func.count(User.id).label("cnt"))
+ .group_by(User.city).having(func.count(User.id) > 2)
 
 # 子查询
 sq = select(Post.user_id, func.count().label("cnt")).group_by(Post.user_id).subquery()

@@ -1,6 +1,5 @@
 # 5.1 goroutine：轻量级并发
 
-> 本节目标：理解并发的概念，学会用 `go` 关键字启动 goroutine，理解为什么需要"等待"。
 
 ## 一、从一个生活场景开始：烧水 + 切菜
 
@@ -255,55 +254,6 @@ for i := 0; i < 3; i++ {
 | `wg.Wait()` 提前放行，任务明明没跑完 | `Add` 写在了 goroutine 里面，`Wait` 先执行时计数还是 0，直接通过 | `wg.Add(1)` 必须在 `go` 语句**之前**调用 |
 | 每次运行输出顺序都不一样 | 正常现象，执行顺序由调度器随机决定 | 不要依赖 goroutine 的执行顺序，需要顺序就用下一节的 channel 编排 |
 | `go vet` 警告 `... passes lock by value: sync.WaitGroup contains sync.noCopy` | WaitGroup 被整个拷贝了一份传进函数，副本上的计数加减无效 | 含锁/WaitGroup 的对象一律传指针；`go vet ./...` 能提前发现 |
-
-## 练习
-
-**1.** 启动 3 个 goroutine 分别打印自己的编号，用 WaitGroup 等待全部完成后打印"结束"。
-
-**2.** 写函数模拟煮饭（2 秒）和炒菜（1 秒），先串行执行统计耗时，再改成并发执行统计耗时，对比结果。
-
-**3.** 故意把 `go worker(i, &wg)` 改成传值 `wg`（需要相应改函数签名），运行观察 `fatal error: all goroutines are asleep - deadlock!` 报错，认识死锁的表现形式。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1. WaitGroup 三步口诀落地：**
-
-```go
-package main
-
-import (
-    "fmt"
-    "sync"
-)
-
-func main() {
-    var wg sync.WaitGroup
-
-    for i := 1; i <= 3; i++ {
-        wg.Add(1)               // ① 启动前：计数加 1
-        go func(id int) {
-            defer wg.Done()     // ② goroutine 里：干完活计数减 1
-            fmt.Println("我是", id, "号")
-        }(i)
-    }
-
-    wg.Wait()                   // ③ 主流程：等计数归零
-    fmt.Println("结束")
-}
-```
-
-**2.** 串行：2s + 1s ≈ 3 秒；并发：≈ 2 秒——总耗时取决于**最慢**的那个任务，与本节第一部分的烧水+切菜同理。用 `start := time.Now()` 记开始时间，`time.Since(start)` 打印耗时即可。
-
-**3.** 传值后，`worker` 拿到的是 wg 的一份**拷贝**：`Done` 减的是拷贝的计数，原版 wg 永远停在 3，`Wait` 永不归零，main 卡死，于是看到：
-
-```text
-fatal error: all goroutines are asleep - deadlock!
-```
-
-不必真跑到死锁，`go vet` 就能提前发现，警告信息为 `worker passes lock by value: sync.WaitGroup contains sync.noCopy`。记住结论：**WaitGroup 一律传指针 `&wg`**。
-
-</details>
 
 ## 本节小结
 

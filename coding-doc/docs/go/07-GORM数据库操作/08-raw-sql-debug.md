@@ -1,6 +1,5 @@
 # 7.8 原生 SQL、错误处理与调试
 
-> 本节目标：学会兜底的 Raw/Exec、规范的错误处理、Hooks 与 Scope，掌握调试 SQL 的三件套，最后带走一张全章速查表。
 
 ## 一、原生 SQL：Raw 与 Exec
 
@@ -182,59 +181,6 @@ DB.Debug(); DB.Session(&gorm.Session{DryRun: true}); DB.ToSQL(fn)
 | 生产环境满屏 SQL 日志 | 默认日志级别（Info）会打印每条 SQL，慢 SQL 还会额外警告 | 全局配置 `logger.Default.LogMode(logger.Warn)` 只留警告及以上 |
 
 ---
-
-## 练习
-
-1. 用 `Scope` 封装 `Active`（status = 1）和 `Page(page, size)`，组合实现"启用的用户第 2 页、每页 5 条"。
-2. 写一个 Hook：创建用户时如果没填昵称，自动用用户名顶上；用户名也为空则报错中断。
-3. 用 DryRun 打印 `WHERE status = 1 AND id > 100` 查询的 SQL 和参数（不真执行）。
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.**
-
-```go
-func Active(db *gorm.DB) *gorm.DB {
-    return db.Where("status = ?", 1)
-}
-
-func Page(page, size int) func(db *gorm.DB) *gorm.DB {
-    return func(db *gorm.DB) *gorm.DB {
-        return db.Offset((page - 1) * size).Limit(size)
-    }
-}
-
-var users []model.User
-db.DB.Scopes(Active, Page(2, 5)).Find(&users)
-```
-
-**2.**
-
-```go
-func (u *User) BeforeCreate(tx *gorm.DB) error {
-    if u.Username == "" {
-        return errors.New("username 不能为空")
-    }
-    if u.Nickname == "" {
-        u.Nickname = u.Username
-    }
-    return nil
-}
-```
-
-返回 error 后 Create 中止并回滚，调用方从 `.Error` 拿到这个错误。
-
-**3.**
-
-```go
-stmt := db.DB.Session(&gorm.Session{DryRun: true}).
-    Where("status = ? AND id > ?", 1, 100).Find(&users)
-fmt.Println(stmt.Statement.SQL.String()) // SELECT * FROM `users` WHERE status = ? AND id > ? AND `users`.`deleted_at` IS NULL（软删除条件自动生成）
-fmt.Println(stmt.Statement.Vars)         // [1 100]
-```
-
-</details>
 
 ## 本节小结
 

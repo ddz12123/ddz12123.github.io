@@ -171,29 +171,6 @@ docker compose version
 | 拉镜像一直超时 | 没配镜像加速，见第 4 节 |
 | Windows 提示 WSL2 相关错误 | 执行 `wsl --update` 更新 WSL 内核后重启 Docker Desktop |
 
-## 动手练习
-
-配置镜像加速并重启 Docker 之后，重新执行 `docker info`，确认输出里的 `Registry Mirrors` 一栏显示的是你配置的加速地址——这是判断镜像加速是否生效的最直接方式。
-
-<details>
-<summary>参考答案</summary>
-
-```bash
-docker info | grep -A 3 "Registry Mirrors"
-```
-
-输出里能看到自己的加速地址即为生效：
-
-```text
- Registry Mirrors:
-  https://docker.m.daocloud.io/
-  https://dockerproxy.net/
-```
-
-如果这一栏是空的，回去检查 `daemon.json` 是否保存成功、`systemctl restart docker` 是否执行过。
-
-</details>
-
 ## 小结
 
 - Linux 用官方脚本安装，Windows/macOS 用 Docker Desktop

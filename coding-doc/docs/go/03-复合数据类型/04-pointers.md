@@ -1,6 +1,5 @@
 # 3.4 指针
 
-> 本节目标：理解指针解决什么问题，掌握 `&` 与 `*`、结构体指针、nil 零值，以及指针与值的选择原则。Go 的指针相比 C 已大幅简化。
 
 ## 一、先看现象：函数为什么改不动外面的变量
 
@@ -254,111 +253,6 @@ func newStudent() *Student {
 | `cannot use x (variable of type int) as *int value` | 函数要指针你传了值 | 传参加 `&`；反过来就去掉 `&` |
 | 函数改了参数，外面没变 | 传的是值不是指针 | 参数改指针类型，调用传 `&` |
 | `cannot take the address of 42` | 字面量/常量没有地址 | 先存进变量再取地址 |
-
-## 练习
-
-**1. 动手**：声明 `x := 100`，创建指向它的指针 p，依次打印：p 的值（地址）、`*p`、p 的类型（`%T`）；然后通过 p 把 x 改成 200，打印 x 验证。
-
-**2. 动手**：写函数 `swap(a, b *int)` 用指针交换两个变量的值，在 main 里验证。（Go 里日常交换用 `x, y = y, x` 就够，这题纯为练指针写法。）
-
-**3. 猜输出**：先别运行，猜猜打印什么？
-
-```go
-func reset(n *int) {
-    *n = 0
-}
-
-func rename(s Student) {
-    s.Name = "无名氏"
-}
-
-func main() {
-    x := 42
-    reset(&x)
-
-    stu := Student{Name: "张三"}
-    rename(stu)
-
-    fmt.Println(x, stu.Name)
-}
-```
-
-**4. 修 bug**：下面的程序会 panic，先说出报错内容，再修好它：
-
-```go
-type Config struct {
-    Debug bool
-}
-
-func main() {
-    var cfg *Config
-    cfg.Debug = true
-    fmt.Println(cfg.Debug)
-}
-```
-
-**5. 挑战**：定义 `Counter` 结构体（`Count int` 字段），写函数 `increment(c *Counter)` 计数加一；再写一个 `newCounter() *Counter` 返回新计数器的指针。循环调用 increment 5 次后打印结果。
-
-<details>
-<summary>点击查看答案</summary>
-
-```go
-// 1
-x := 100
-p := &x
-fmt.Println(p, *p)        // 0xc00001c030 100
-fmt.Printf("%T\n", p)     // *int
-*p = 200
-fmt.Println(x)            // 200
-
-// 2
-func swap(a, b *int) {
-    *a, *b = *b, *a
-}
-
-func main() {
-    x, y := 1, 2
-    swap(&x, &y)
-    fmt.Println(x, y)     // 2 1
-}
-```
-
-**3. 输出 `0 张三`**：
-- `reset(&x)` 传了指针，`*n = 0` 改到原件，x 变 0
-- `rename(stu)` 传的是值，函数里改的是拷贝，stu.Name 不变——两行代码把本章核心对比浓缩完了
-
-**4.** 报错 `panic: runtime error: invalid memory address or nil pointer dereference`。`var cfg *Config` 只声明了指针（nil），没有实际的 Config 对象可指。修复：
-
-```go
-cfg := &Config{}      // 创建一个真的 Config，拿到它的指针
-cfg.Debug = true
-fmt.Println(cfg.Debug)   // true
-```
-
-```go
-// 5
-type Counter struct {
-    Count int
-}
-
-func increment(c *Counter) {
-    c.Count++
-}
-
-func newCounter() *Counter {
-    return &Counter{}     // 返回局部变量的指针，Go 里完全安全
-}
-
-func main() {
-    c := newCounter()
-    for i := 0; i < 5; i++ {
-        increment(c)
-    }
-    fmt.Println(c.Count)  // 5
-}
-```
-
-</details>
 
 ## 本节小结
 

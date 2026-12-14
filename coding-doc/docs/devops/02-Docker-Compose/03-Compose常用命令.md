@@ -197,25 +197,6 @@ fullstack-demo      exited(4)    /home/me/fullstack-demo/compose.yaml
 | 一次性命令 | `docker compose run --rm 服务名 命令` |
 | 检查配置 | `docker compose config` |
 
-## 动手练习
-
-把 [04 篇的全栈项目](04-Compose全栈实战.md) `docker compose down` 掉，再 `docker compose up -d` 重新拉起，用 `ps` 和 `logs -f` 确认整套服务恢复如常。注意 `down` 不带 `-v`，数据卷保留，MySQL / Redis 里的数据不会丢。
-
-<details>
-<summary>参考答案</summary>
-
-```bash
-cd fullstack-demo          # 进入 compose.yaml 所在目录
-docker compose down        # 容器和网络被删除，卷保留
-docker compose up -d       # 重新创建并启动全部服务
-docker compose ps          # 四个服务（nginx/api/mysql/redis）STATUS 都是 Up
-docker compose logs -f api # 看到 uvicorn 的启动日志说明 api 已恢复，Ctrl+C 退出
-```
-
-再点几次页面按钮，然后 `docker compose exec redis redis-cli get visit_count`——次数在 down 之前的基础上继续增长，说明数据确实没丢，`down` 只动容器不动数据。
-
-</details>
-
 ## 小结
 
 - 日常 90% 的操作就是 `up -d`、`down`、`ps`、`logs -f`、`exec` 这五个

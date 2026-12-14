@@ -30,5 +30,11 @@
         "label": "05-测试和部署准备",
         "collapsed": true
     },
+    {
+        "type": "dir",
+        "name": "06-Swagger文档配置",
+        "label": "06-Swagger文档配置",
+        "collapsed": true
+    },
     "工程化目录"
 ]

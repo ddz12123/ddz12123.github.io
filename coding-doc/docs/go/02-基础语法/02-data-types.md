@@ -1,6 +1,5 @@
 # 2.2 基本数据类型
 
-> 本节目标：重点掌握 int、float64、string、bool 四个类型；理解 Go 的"显式类型转换"；会用 fmt 格式化打印。
 
 ## 一、类型总览：先掌握 4 个
 
@@ -254,80 +253,6 @@ if err != nil {
 | `len("你好")` 得 6 | len 数字节，中文一个字 3 字节 | 字符数用 `len([]rune(s))` |
 | `string(65)` 得 "A" | string(数字) 是按编码取字符 | 数字转字符串用 `strconv.Itoa` |
 | 输出里出现 `%!d(...)` | Printf 占位符和参数对不上 | 检查占位符的数量与类型 |
-
-## 练习
-
-**1. 动手**：声明一个 int 和一个 float64，把它们加起来打印（体会显式转换）；再用 `%.1f` 打印 `3.14159`。
-
-**2. 猜输出**：先别运行，写出每行输出。
-
-```go
-fmt.Println(9 / 2)
-fmt.Println(9.0 / 2)
-fmt.Println(9 % 2)
-fmt.Println(len("Go语言"))
-```
-
-**3. 修 bug**：下面的代码有 1 处编译错误 + 1 处格式化错误，找出来修好：
-
-```go
-func main() {
-    price := 19.9
-    count := 3
-    total := price * count
-    fmt.Printf("总价：%d 元\n", total)
-}
-```
-
-**4. 挑战**：把字符串 `"2024"` 转成整数加 1 后打印；再把整数 `100` 转成字符串和 `"分"` 拼接后打印。（提示：strconv）
-
-<details>
-<summary>点击查看答案</summary>
-
-**2. 输出：**
-
-```
-4        ← 整数除法截断（9/2 = 4.5 → 4）
-4.5      ← 一边是浮点数，结果就是浮点数
-1        ← 9 除以 2 余 1
-8        ← "Go" 2 字节 + "语言" 各 3 字节 = 8
-```
-
-**3. 两个问题：**
-
-```go
-func main() {
-    price := 19.9
-    count := 3
-    total := price * float64(count)   // ① float64 和 int 不能直接相乘，显式转换
-    fmt.Printf("总价：%.1f 元\n", total) // ② total 是浮点数，%d 是整数占位符，改 %f
-}
-```
-
-> 注意第 ② 项不是编译错误：`%d` 配 float64 时程序照样能编译运行，只是输出 `%!d(float64=...)` 这类乱码（本节第六节讲过，`go vet` 能查出来）。
-
-**4.**
-
-```go
-import (
-    "fmt"
-    "strconv"
-)
-
-func main() {
-    n, err := strconv.Atoi("2024")
-    if err != nil {
-        fmt.Println("转换失败：", err)
-        return
-    }
-    fmt.Println(n + 1)                    // 2025
-
-    s := strconv.Itoa(100) + "分"
-    fmt.Println(s)                        // 100分
-}
-```
-
-</details>
 
 ## 本节小结
 

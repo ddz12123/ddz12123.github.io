@@ -1,6 +1,5 @@
 # 7.6 事务：要么全成，要么全不干
 
-> 本节目标：理解事务解决什么问题，掌握 GORM 推荐的闭包事务写法，会手动事务和 SavePoint。
 
 ## 一、为什么需要事务？
 
@@ -104,44 +103,6 @@ db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
 | 事务里 `DB` 和 `tx` 都能跑，以为没差别 | `DB` 走的是另一个连接，看不到未提交的 `tx` 数据 | 一条纪律：进了闭包只认 `tx` |
 
 ---
-
-## 练习
-
-1. 实现"注册用户"函数 `Register(username, hashedPassword string) error`：在同一个事务里创建用户，并给用户关联名为 `member` 的默认角色（角色不存在就先创建）。任何一步失败整体回滚。注意：`User.Password` 存的是**加密后的密码**（7.2 讲过），所以第二个参数传哈希值——调用方先用 bcrypt 之类算法哈希好再传进来，本函数只负责存，别把明文密码直接写进库。
-2. 思考题：下面的代码错在哪？
-
-    ```go
-    db.DB.Transaction(func(tx *gorm.DB) error {
-        tx.Create(&user)
-        db.DB.Create(&log) // 记一条日志
-        return errors.New("rollback please")
-    })
-    ```
-
-<details>
-<summary>点击查看答案</summary>
-
-**1.**
-
-```go
-func Register(username, hashedPassword string) error { // hashedPassword 是调用方哈希过的密码，不是明文
-    return db.DB.Transaction(func(tx *gorm.DB) error {
-        user := model.User{Username: username, Password: hashedPassword, Status: 1}
-        if err := tx.Create(&user).Error; err != nil {
-            return err
-        }
-        var role model.Role
-        if err := tx.Where("name = ?", "member").FirstOrCreate(&role, model.Role{Name: "member"}).Error; err != nil {
-            return err
-        }
-        return tx.Model(&user).Association("Roles").Append(&role).Error
-    })
-}
-```
-
-**2.** `db.DB.Create(&log)` 不在事务里：闭包返回 error 时，`user` 回滚了，但 `log` 已经在事务外提交、回不去了。应改成 `tx.Create(&log)`。
-
-</details>
 
 ## 本节小结
 
