@@ -50,8 +50,9 @@ sidebar_position: 0
 - [8.1 异常处理](08-异常处理/01-异常处理.md) —— 读报错、`try/except/else/finally`、`raise`
 
 ### 第 9 章 面向对象
-- [9.1 类与对象](09-面向对象/01-类与对象.md) —— `class`、`__init__`、`self`、`__str__`、`@property`
-- [9.2 继承](09-面向对象/02-继承.md) —— 重写、`super()`、多态与 `isinstance()`
+- [9.1 类与对象](09-面向对象/01-类与对象.md) —— `class`、`__init__`、`self`、实例属性与类属性、`__str__`
+- [9.2 封装与属性](09-面向对象/02-封装与属性.md) —— `_` / `__`、`@property`、getter/setter、`@classmethod`、`@staticmethod`
+- [9.3 继承与多态](09-面向对象/03-继承与多态.md) —— 重写、`super()`、多态、`isinstance()`、MRO 与组合
 
 ### 附录
 - [附录 A：常见报错速查](附录/01-常见报错速查.md)
