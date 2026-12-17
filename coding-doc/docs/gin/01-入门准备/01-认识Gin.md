@@ -1,12 +1,16 @@
-# 1.1 认识 Gin
+# 1.1 Gin 架构与设计定位
 
-Gin 是基于 Go 标准库 `net/http` 的轻量 Web 框架，帮你把**路由匹配、参数解析、JSON 序列化、参数校验和中间件**封装好，让你只专注写业务逻辑。
+Gin 是构建在 Go 标准库 `net/http` 之上的高性能 HTTP Web 框架，核心特性来自三部分底层机制：
 
-## 标准库 vs Gin 直观对比
+1. **基数树路由（Radix Tree，衍生自 `httprouter`）**：无正则回溯，路由匹配时间复杂度与路径段长度相关，零额外堆分配。
+2. **`*gin.Context` 对象池（`sync.Pool`）**：每个请求从池中获取 `Context`，请求结束立即重置并归还，大幅降低高并发下的 GC 压力。
+3. **中间件处理器链（`[]gin.HandlerFunc`）**：通过 `c.index` 游标与 `c.Next()` / `c.Abort()` 实现洋葱模型调度。
 
-实现同一个接口 `GET /users/42?lang=zh`，返回 JSON：
+## 1. 标准库 `net/http` vs Gin 对比
 
-**标准库写法**（路由解析、查询参数、响应头、JSON 编码都要自己写）：
+实现 `GET /users/42?lang=zh`：
+
+**标准库写法**（手动判定方法、截前缀、取参数、设响应头、JSON 编码）：
 
 ```go
 package main
@@ -44,12 +48,16 @@ func main() {
 ```go
 package main
 
-import "github.com/gin-gonic/gin"
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
 
 func main() {
 	r := gin.Default()
 	r.GET("/users/:id", func(c *gin.Context) {
-		c.JSON(200, gin.H{
+		c.JSON(http.StatusOK, gin.H{
 			"id":   c.Param("id"),
 			"lang": c.DefaultQuery("lang", "en"),
 		})
@@ -58,37 +66,27 @@ func main() {
 }
 ```
 
-预期输出（请求 `GET http://localhost:8080/users/42?lang=zh`）：
+> `*gin.Engine` 完整实现了标准库的 `http.Handler` 接口（`ServeHTTP(http.ResponseWriter, *http.Request)`），因此可直接传入 `http.Server{Handler: r}`、`httptest.NewRecorder()` 或现有标准库中间件生态。`gin.H` 即 `type H map[string]any`。
 
-```json
-{"id":"42","lang":"zh"}
-```
+## 2. 职责边界
 
-## Gin 核心能力一览
-
-| 模块 | Gin 写法 | 解决什么问题 |
+| 层 / 能力 | Gin 是否内置 | 推荐配套 |
 | --- | --- | --- |
-| 路由与分组 | `r.GET("/users/:id", ...)`、`r.Group("/api/v1")` | 区分 HTTP 方法、路径参数、前缀和整组鉴权 |
-| 参数读取 | `c.Param`、`c.Query`、`c.PostForm`、`c.FormFile` | 统一读 URL、表单、上传文件 |
-| 绑定与校验 | `c.ShouldBindJSON(&req)` + `binding:"required,min=2"` | 解析 JSON 到结构体并自动校验字段 |
-| 响应输出 | `c.JSON`、`c.String`、`c.File`、`c.Status` | 自动设置状态码、`Content-Type` 和序列化 |
-| 中间件 | `r.Use(...)`、`c.Next()`、`c.AbortWithStatusJSON` | 鉴权、日志、CORS、panic 恢复只写一次 |
+| 路由、分组、参数解析 | 是 | — |
+| JSON/Query/URI/Header 绑定与校验 | 是（基于 `go-playground/validator/v10`） | 自定义中文翻译或 `RegisterTagNameFunc` |
+| 响应序列化（JSON/Stream/SSE/File） | 是 | — |
+| 中间件、Recovery、基础 Logger | 是 | 生产常换 `log/slog` 或 Zap |
+| 数据库 / ORM | 否 | [GORM 教程](../../gorm/)、`sqlx`、`pgx` 或 `database/sql` |
+| JWT / Session / RBAC | 否 | `github.com/golang-jwt/jwt/v5` + 自定义中间件 |
+| 配置管理 / 链路追踪 | 否 | 环境变量、`viper`、OpenTelemetry |
 
-## Gin 不负责什么
+## 3. 选型参考
 
-Gin 只负责 **HTTP 层**（收请求、验参数、发响应），以下能力需要自己搭配：
-
-- **数据库操作**：搭配 GORM（见 [GORM 教程](../../gorm/)）或 `sqlx` / `database/sql`
-- **认证签发（JWT/Session）**：自己写中间件或接入成熟库
-- **配置/日志/监控**：按项目规模搭配环境变量、`log/slog` 等
-
-## 选型建议
-
-| 场景 | 建议 |
+| 场景 | 选型建议 |
 | --- | --- |
-| JSON API 服务、管理后台、前后端分离 | **用 Gin**，开发快、生态成熟 |
-| 只有一个健康检查或极简代理 | 标准库 `net/http` 就够，少一个依赖（对比见 [Go 8.4 极简待办 API](../../go/08-工程化与标准库/04-实战-极简待办API.md)） |
-| 需要完整依赖注入/微服务治理 | 可后续了解 Echo、Fiber、Kratos、Hertz 等 |
+| RESTful JSON API、管理后台、前后端分离 | Gin（生态成熟、心智负担低、性能充裕） |
+| 极简探针/单文件代理服务 | 标准库 `net/http`（Go 1.22+ `ServeMux` 已支持方法与 `{id}` 路径变量，对比见 [Go 8.4 极简待办 API](../../go/08-工程化与标准库/04-实战-极简待办API.md)） |
+| 企业级 RPC/微服务治理框架 | Kratos、Hertz、go-zero 等 |
 
 ## 本教程路线
 
@@ -103,5 +101,5 @@ flowchart LR
 
 ## 本节小结
 
-- Gin 封装在标准库 `net/http` 之上，接口签名和底层服务器仍完全兼容标准库。
-- 它只管 HTTP 路由、参数、校验、响应和中间件，不绑定数据库和业务结构。
+- Gin 基于 `net/http`，利用基数树路由与 `sync.Pool` 复用 `*gin.Context` 实现高性能。
+- `*gin.Engine` 实现 `http.Handler`，仅负责 HTTP 层，不绑定 ORM 与鉴权方案。

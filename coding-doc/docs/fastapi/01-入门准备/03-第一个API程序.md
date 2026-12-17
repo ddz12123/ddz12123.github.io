@@ -1,6 +1,6 @@
-# 1.3 第一个 API 程序
+# 1.3 第一个 API 程序与 Uvicorn 参数
 
-本节写出并启动第一个真正的 FastAPI 服务，看懂每一行代码，并用浏览器 `/docs` 和 `curl` 验证。
+本节创建最小可运行的 FastAPI 应用，并说明 Uvicorn 常用启动参数与 OpenAPI 文档端点。
 
 ## 1. 编写 `main.py`
 
@@ -20,48 +20,46 @@ def greet(name: str):
     return {"message": f"你好，{name}"}
 ```
 
-逐行拆解：
+- `FastAPI(title=..., version=...)`：创建 ASGI 应用实例，`title` / `version` 写入 OpenAPI `info` 字段。
+- `@app.get(...)`：注册 HTTP `GET` 方法路由（同类装饰器：`post`、`put`、`patch`、`delete`、`options`、`head`）。
+- `{name}` 与函数形参 `name: str` 同名绑定，自动进行路径段提取与类型校验。
+- 返回 `dict`、`list` 或 Pydantic 模型时，FastAPI 默认通过 `jsonable_encoder` 序列化为 `application/json`，状态码 `200`。
 
-| 代码 | 含义 |
-| --- | --- |
-| `app = FastAPI(...)` | 创建应用对象，`title` 和 `version` 会显示在自动文档顶部 |
-| `@app.get("/")` | 把 HTTP `GET /` 路由绑定到下面的函数（同理有 `post`/`put`/`patch`/`delete`） |
-| `{name}` 与 `name: str` | 路径里的动态参数，自动匹配并传给同名函数参数 |
-| `return {...}` | 直接返回字典或列表，FastAPI 自动序列化为 JSON 响应 |
-
-## 2. 启动开发服务
-
-**终端 1**（保持运行，按 `Ctrl + C` 停止）：
+## 2. 启动命令与 Uvicorn 常用参数
 
 ```bash
 uvicorn main:app --reload
 ```
 
-- `main:app`：`main` 是文件名 `main.py`，`app` 是里面的 `FastAPI()` 变量名；
-- `--reload`：保存代码后自动重启（**仅限开发环境**，上线务必关闭）。
+`main:app` 格式为 `<模块导入路径>:<ASGI 实例变量名>`。
 
-> 如果装了 `fastapi[standard]`，也可以用 `fastapi dev main.py`，底层同样是热重载开发服务。
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--host` | `127.0.0.1` | 监听地址；容器或局域网访问须设为 `0.0.0.0` |
+| `--port` | `8000` | 监听端口 |
+| `--reload` | 关闭 | 监听文件变化自动重启（**仅限开发环境**，不可用于生产） |
+| `--reload-dir` | 当前目录 | 缩小文件监听范围，避免扫描 `.venv` 或大日志目录 |
+| `--workers` | `1` | 进程数（VM 生产使用；不可与 `--reload` 同开） |
+| `--log-level` | `info` | 日志级别：`debug` / `info` / `warning` / `error` / `critical` |
+| `--proxy-headers` | 开启 | 解析反向代理传递的 `X-Forwarded-Proto` / `X-Forwarded-For` |
+| `--forwarded-allow-ips` | `127.0.0.1` | 允许信任代理头的上游 IP（前置 Nginx/LB 在内网不同 IP 时须按需配置） |
 
-## 3. 验证接口与自动文档
+## 3. 内置文档端点与 `curl` 验证
 
-打开浏览器访问：
+| 路径 | 用途 | 生产关闭方式 |
+| --- | --- | --- |
+| `/docs` | Swagger UI 交互式调试页面 | `FastAPI(docs_url=None)` |
+| `/redoc` | ReDoc 只读 API 文档 | `FastAPI(redoc_url=None)` |
+| `/openapi.json` | OpenAPI 3.1 JSON 规范（供代码生成/Apifox 导入） | `FastAPI(openapi_url=None)` |
 
-| 地址 | 作用 |
-| --- | --- |
-| `http://127.0.0.1:8000/` | 访问根接口，看到 JSON |
-| `http://127.0.0.1:8000/greet/小明` | 访问带路径参数的接口 |
-| `http://127.0.0.1:8000/docs` | **Swagger UI 交互式文档**，可直接在网页填参数点运行 |
-| `http://127.0.0.1:8000/redoc` | ReDoc 只读文档 |
-| `http://127.0.0.1:8000/openapi.json` | 自动生成的 OpenAPI 规范 JSON |
-
-或在**终端 2** 用 `curl` 验证（Windows PowerShell 请改用 `curl.exe`）：
+（Windows PowerShell 中 `curl` 为别名，须使用 `curl.exe`。）
 
 ```bash
 curl -i http://127.0.0.1:8000/
 curl http://127.0.0.1:8000/greet/%E5%B0%8F%E6%98%8E
 ```
 
-预期响应：
+响应：
 
 ```text
 HTTP/1.1 200 OK
@@ -75,12 +73,12 @@ content-type: application/json
 
 | 报错 | 原因 | 解决办法 |
 | --- | --- | --- |
-| `Attribute "app" not found in module "main"` | 变量名不叫 `app`，或没在 `main.py` 所在目录启动 | 确认目录，并把 `main:app` 改成 `文件名:变量名` |
-| `error while attempting to bind on address ('127.0.0.1', 8000)` | `8000` 端口被占（旧进程未关） | 加 `--port 8001` 换端口，或停掉旧进程 |
-| `curl` 连不上服务器 | 终端 1 没在运行或启动报错 | 先查看终端 1 日志 |
+| `Attribute "app" not found in module "main"` | 实例变量名非 `app` 或工作目录错误 | 在 `main.py` 所在目录运行，或修正为 `文件名:变量名` |
+| `error while attempting to bind on address ('127.0.0.1', 8000)` | 端口被占用 | 关闭旧进程或添加 `--port 8001` |
+| `curl` 返回 connection refused | 服务未启动或启动时抛异常 | 检查服务终端日志 |
 
 ## 本节小结
 
-- 最小三步：`FastAPI()` → `@app.get(...)` → 返回 `dict`；
-- 开发启动用 `uvicorn main:app --reload`；
-- 访问 `/docs` 即可在线调试，无需手写 Swagger 注释。
+- 最小应用由 `FastAPI()`、路由装饰器 `@app.<method>(path)` 与可 JSON 序列化返回值构成。
+- 开发用 `uvicorn main:app --reload`；`--host`、`--workers`、`--proxy-headers` 用于部署调优。
+- 默认提供 `/docs`、`/redoc`、`/openapi.json`，生产可按需传 `None` 关闭。

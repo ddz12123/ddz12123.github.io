@@ -1,36 +1,57 @@
-# 4.2 CORS 跨域与请求日志
+# 4.2 CORS 跨域、`slog` 结构化日志与代理信任
 
-前后端分离开发时，浏览器常因“同源策略”拦截接口响应。本节写出**支持域名白名单的 CORS 中间件**，以及记录关键字段的**自定义请求日志中间件**。
+## 1. CORS 机制与预检头
 
-## 1. 什么是跨域与预检请求
+浏览器在 **协议 + 域名 + 端口** 任一不同时强制执行同源策略（`curl`/Postman 不执行）。携带自定义头（如 `Authorization`）、非简单方法（`PUT`/`PATCH`/`DELETE`）或 `Content-Type: application/json` 时，浏览器先发送 `OPTIONS` 预检请求。
 
-只要 **协议、域名、端口** 三者有一个不同就算跨域（例如前端 `http://localhost:5173` 请求后端 `http://localhost:8080`）。
+| 响应头 | 语义 | 约束 |
+| --- | --- | --- |
+| `Access-Control-Allow-Origin` | 允许的来源 | 与 `Allow-Credentials: true` 同时使用时**不可为 `*`** |
+| `Access-Control-Allow-Methods` | 允许的 HTTP 方法 | — |
+| `Access-Control-Allow-Headers` | 允许的请求头 | 须覆盖 `Authorization`、`X-Request-Id` 等自定义头 |
+| `Access-Control-Expose-Headers` | 允许前端 JS 读取的响应头 | 如 `X-Request-Id` |
+| `Access-Control-Allow-Credentials` | 是否允许携带 Cookie/凭证 | `"true"` |
+| `Access-Control-Max-Age` | 预检结果缓存秒数 | 如 `"600"` |
+| `Vary: Origin` | 告知 CDN/代理缓存按 `Origin` 区分缓存键 | 动态回传 Origin 白名单时**必加**，防缓存投毒 |
 
-- 非简单请求（如带 `Content-Type: application/json` 或自定义头 `Authorization`）时，浏览器会先发一次 **`OPTIONS` 预检请求**；
-- 服务器必须返回允许的响应头，浏览器才放行真正请求。
+> 官方维护库 `github.com/gin-contrib/cors` 已封装完整 CORS 规范；以下给出零第三方依赖的白名单实现便于理解全部响应头。
 
-| 响应头 | 作用 |
-| --- | --- |
-| `Access-Control-Allow-Origin` | 允许的来源（如 `http://localhost:5173`；仅本地测试才用 `*`） |
-| `Access-Control-Allow-Methods` | 允许的 HTTP 方法 |
-| `Access-Control-Allow-Headers` | 允许的请求头（如 `Content-Type, Authorization`） |
-| `Access-Control-Allow-Credentials` | 设为 `true` 时允许携带 Cookie（此时 Origin **不能**写成 `*`） |
-| `Access-Control-Max-Age` | 预检结果缓存秒数，减少重复 OPTIONS 请求 |
+## 2. 代理信任与 `ClientIP()` vs `RemoteIP()`
 
-## 2. 完整可运行示例（白名单 CORS + 结构化请求日志）
+Gin 默认信任所有代理（启动输出 `[GIN-debug] [WARNING] You trusted all proxies`），恶意客户端可直接伪造 `X-Forwarded-For: 1.2.3.4` 欺骗 `c.ClientIP()` 绕过 IP 限流/审计。
+
+- **无反向代理（直连公网）**：`r.SetTrustedProxies(nil)`。
+- **位于 Nginx / K8s Ingress 后**：传入精确内网 IP 或 CIDR，如 `r.SetTrustedProxies([]string{"127.0.0.1", "10.0.0.0/8"})`。
+- `c.RemoteIP()` 返回 TCP 对端直连地址（忽略转发头）；`c.ClientIP()` 仅在直连 IP 命中可信代理列表时才读取 `X-Forwarded-For` / `X-Real-IP`。
+
+## 3. 完整示例（白名单 CORS + `X-Request-ID` + `log/slog` JSON 日志）
 
 ```go
 package main
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"log"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-// 支持白名单和 Credentials 的 CORS 中间件
+type ctxKey string
+
+const requestIDKey ctxKey = "request_id"
+
+func genRequestID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
 func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {
 	allowSet := make(map[string]bool, len(allowedOrigins))
 	for _, o := range allowedOrigins {
@@ -44,12 +65,12 @@ func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {
 		} else if origin != "" && allowSet[origin] {
 			c.Header("Access-Control-Allow-Origin", origin)
 			c.Header("Access-Control-Allow-Credentials", "true")
-			// 告知缓存/CDN：响应因 Origin 不同而不同
 			c.Header("Vary", "Origin")
 		}
 
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Authorization, X-Request-Id")
+		c.Header("Access-Control-Expose-Headers", "X-Request-Id")
 		c.Header("Access-Control-Max-Age", "600")
 
 		if c.Request.Method == http.MethodOptions {
@@ -60,46 +81,54 @@ func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {
 	}
 }
 
-// 自定义请求日志中间件
-func accessLogMiddleware() gin.HandlerFunc {
+func slogMiddleware(logger *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		reqID := c.GetHeader("X-Request-Id")
+		if reqID == "" {
+			reqID = genRequestID()
+		}
+		c.Header("X-Request-Id", reqID)
+		c.Set("request_id", reqID)
+		// 注入标准 context.Context，供下游 service/repo 日志与链路使用
+		c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), requestIDKey, reqID))
+
 		start := time.Now()
 		path := c.Request.URL.Path
 		query := c.Request.URL.RawQuery
 
 		c.Next()
 
-		latency := time.Since(start)
-		status := c.Writer.Status()
-		if query != "" {
-			path = path + "?" + query
+		attrs := []any{
+			"request_id", reqID,
+			"status", c.Writer.Status(),
+			"method", c.Request.Method,
+			"path", path,
+			"query", query,
+			"ip", c.ClientIP(),
+			"bytes", c.Writer.Size(),
+			"latency_ms", float64(time.Since(start).Microseconds()) / 1000.0,
 		}
-		log.Printf(
-			"status=%d method=%s path=%s ip=%s latency=%s err=%q",
-			status,
-			c.Request.Method,
-			path,
-			c.ClientIP(),
-			latency,
-			c.Errors.ByType(gin.ErrorTypePrivate).String(),
-		)
+		if errs := c.Errors.ByType(gin.ErrorTypePrivate).String(); errs != "" {
+			attrs = append(attrs, "err", errs)
+			logger.Error("http_request", attrs...)
+			return
+		}
+		logger.Info("http_request", attrs...)
 	}
 }
 
 func main() {
-	r := gin.New()
-	r.Use(gin.Recovery(), accessLogMiddleware())
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
-	// 默认不要信任所有代理头（否则客户端可伪造 X-Forwarded-For）；部署在 Nginx 后填 Nginx IP
+	r := gin.New()
 	if err := r.SetTrustedProxies([]string{"127.0.0.1"}); err != nil {
 		log.Fatal(err)
 	}
-
-	// 只放行指定的两个前端地址（本地调试需要临时放开可传 []string{"*"}）
-	r.Use(corsMiddleware([]string{
-		"http://localhost:5173",
-		"https://app.example.com",
-	}))
+	r.Use(
+		gin.Recovery(),
+		slogMiddleware(logger),
+		corsMiddleware([]string{"http://localhost:5173", "https://app.example.com"}),
+	)
 
 	r.GET("/hello", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "hello cors"})
@@ -111,53 +140,31 @@ func main() {
 }
 ```
 
-## 3. 验证与预期输出
+> 中间件顺序：`corsMiddleware` 位于 `slogMiddleware` 之后，故 `OPTIONS` 预检同样会被记录；若需保证 Recovery 返回的 500 也带 CORS 头，可将 `corsMiddleware` 移至 `Recovery()` 之前（更外层）。
+
+## 4. `curl` 验证
 
 ```bash
-# 1. 模拟允许来源的预检请求
 curl -i -X OPTIONS http://localhost:8080/hello \
   -H "Origin: http://localhost:5173" \
   -H "Access-Control-Request-Method: GET"
 
-# 2. 模拟允许来源的正式请求
-curl -i http://localhost:8080/hello -H "Origin: http://localhost:5173"
-
-# 3. 模拟不在白名单的来源
 curl -i http://localhost:8080/hello -H "Origin: https://evil.example.com"
 ```
 
-第 1 条返回 `HTTP/1.1 204 No Content`，且含：
-
-```text
-Access-Control-Allow-Credentials: true
-Access-Control-Allow-Headers: Origin, Content-Type, Authorization, X-Request-Id
-Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
-Access-Control-Allow-Origin: http://localhost:5173
-Access-Control-Max-Age: 600
-Vary: Origin
-```
-
-第 3 条不会返回 `Access-Control-Allow-Origin`，浏览器就会拦截其 JS 读取响应。
-
-服务端终端日志输出：
-
-```text
-status=204 method=OPTIONS path=/hello ip=::1 latency=11.4µs err=""
-status=200 method=GET path=/hello ip=::1 latency=32.8µs err=""
-```
+第 1 条返回 `204 No Content` 且带完整 `Access-Control-Allow-*` + `Vary: Origin`；第 2 条无 `Access-Control-Allow-Origin` 响应头。
 
 ## 常见坑
 
 | 现象 | 原因 | 解决办法 |
 | --- | --- | --- |
-| `curl` 能通，浏览器报 CORS 错误 | 同源策略只由浏览器强制执行 | 必须用浏览器或 `curl -i -X OPTIONS` 核对响应头 |
-| 带 Cookie 时浏览器报 `wildcard '*' cannot be used` | 同时返回了 `Allow-Origin: *` 和 `Allow-Credentials: true` | 改用白名单返回具体的请求 `Origin` |
-| 前端报自定义头 `X-Token` 不允许 | `Allow-Headers` 里漏了该请求头 | 把前端会发的自定义头全部加进 `Allow-Headers` |
-| 启动报 `[GIN-debug] [WARNING] You trusted all proxies` | Gin 默认信任所有代理 | 显式调用 `r.SetTrustedProxies(nil)` 或填写反向代理 IP |
+| 带 Cookie 时浏览器拒绝 `*` | `Allow-Origin: *` 与 `Allow-Credentials: true` 冲突 | 使用白名单回传具体 `Origin` 并加 `Vary: Origin` |
+| 前端 JS 读取不到 `X-Request-Id` | 未设置 `Access-Control-Expose-Headers` | 显式列出自定义响应头 |
+| 攻击者伪造 `X-Forwarded-For` 绕过限流 | 未配置 `SetTrustedProxies` | 无代理设 `nil`，有代理设精确 CIDR |
+| 日志中遗漏查询参数或出现敏感 token | 记录了完整 `Authorization` 头或未脱敏 query | 仅记录必要字段，严禁将 token/密码写入日志 |
 
 ## 本节小结
 
-- 跨域由浏览器触发；生产环境用 **Origin 白名单 + `Vary: Origin`**，不要裸用 `*`。
-- CORS 中间件要拦截 `OPTIONS` 预检并直接 `AbortWithStatus(204)`。
-- 自定义日志中间件在 `c.Next()` 后采集状态码、耗时、`c.ClientIP()` 和 `c.Errors`。
-- 部署时记得配置 `SetTrustedProxies`，避免客户端伪造 IP。
+- CORS 动态白名单必须附带 `Vary: Origin`，预检 `OPTIONS` 直接 `AbortWithStatus(204)`。
+- 生产日志优先使用 Go 标准库 `log/slog` JSON 输出，关联 `request_id`、`status`、`bytes`、`latency_ms` 与 `ClientIP()`。
+- 启动时显式调用 `SetTrustedProxies`（无代理传 `nil`，有代理传 CIDR）。

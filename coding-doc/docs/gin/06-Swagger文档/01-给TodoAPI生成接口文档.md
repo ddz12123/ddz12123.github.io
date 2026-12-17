@@ -261,6 +261,25 @@ r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 启动后访问 `http://localhost:8080/swagger/index.html` 即可调试。
 
+### 补充：声明 Bearer JWT 鉴权头（OpenAPI Authorize 按钮）
+
+在 `main()` 上方全局注释增加：
+
+```go
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @description 输入格式：Bearer <JWT>
+```
+
+在需要鉴权的 Handler 注释上追加：
+
+```go
+// @Security BearerAuth
+```
+
+> 若接口涉及 `gorm.DeletedAt` 或自定义时间字段，建议在 Swagger 注解中引用独立 DTO（Response struct）而非直接暴露数据库模型。
+
 ## 常见坑
 
 | 现象 | 原因 | 解决办法 |

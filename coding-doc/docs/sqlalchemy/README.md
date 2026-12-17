@@ -9,9 +9,7 @@ sidebar_position: 0
 - 环境要求：Python 3.10+、SQLAlchemy 2.0+（示例兼容 SQLAlchemy 2.0 / 2.1，迁移章节基于 Alembic 1.x）。
 - 默认使用 `sqlite:///:memory:` 零配置开跑，也可以按 2.1 的 URL 格式随时切换 MySQL / PostgreSQL。
 
-:::note 为什么只教 2.0 写法？
-老教程里常见的 `declarative_base()`、`session.query(User)`、`Session(autocommit=False)` 都属于 1.x 风格。2.0 用 `select()` 统一了同步、异步与 Core/ORM 查询语义，配合 `Mapped[...]` 类型注解也能让 IDE 补全和类型检查准确很多。
-:::
+> **说明**：SQLAlchemy 1.x 的 `declarative_base()`、`session.query()`、`autocommit` 模式已过时。2.0 用 `select()` 统一了同步、异步及 Core/ORM 查询语义，配合 `Mapped[...]` 实现静态类型校验。
 
 ## 学习路线
 

@@ -244,7 +244,7 @@ func (h *TodoHandler) GetByID(c *gin.Context) {
 }
 ```
 
-## 3. 在 `cmd/server/main.go` 组装与释放连接
+## 3. 在 `cmd/server/main.go` 组装与优雅停机清理
 
 ```go
 if err := db.Init(dsn); err != nil {
@@ -254,7 +254,6 @@ sqlDB, err := db.DB.DB()
 if err != nil {
 	log.Fatalf("获取底层连接池失败: %v", err)
 }
-defer sqlDB.Close()
 
 if err := db.DB.AutoMigrate(&model.Todo{}); err != nil {
 	log.Fatalf("迁移失败: %v", err)
@@ -263,9 +262,18 @@ if err := db.DB.AutoMigrate(&model.Todo{}); err != nil {
 todoRepo := repository.NewTodoRepository(db.DB)
 todoSvc := service.NewTodoService(todoRepo)
 todoHandler := handler.NewTodoHandler(todoSvc)
+
+// ... 启动 http.Server 并监听 SIGINT / SIGTERM ...
+// 退出顺序：先 srv.Shutdown(shutdownCtx) 等待在途请求结束，再关闭 sqlDB！
+if err := srv.Shutdown(shutdownCtx); err != nil {
+	log.Fatalf("优雅停机失败: %v", err)
+}
+if err := sqlDB.Close(); err != nil {
+	log.Printf("关闭数据库连接池失败: %v", err)
+}
 ```
 
-> 若项目开启了 `gorm.Model` / 软删除，唯一索引 `Title` 重复时需留意软删除记录也会占用唯一键（见 [2.4 更新与删除](../02-增删改查/04-更新与删除.md)）。
+> **接口归属与停机顺序**：Go 惯例由消费方（`service`）定义 `TodoRepo` 接口，`service` 既不导入 `gin` 也不导入 `gorm`，便于传入 fake 单元测；`sqlDB.Close()` 必须置于 `srv.Shutdown()` **之后**，避免在途请求因连接池提前关闭而报错。若启用软删除，唯一索引 `Title` 需结合 2.4 节的 `soft_delete` 或 PG 部分唯一索引方案。
 
 ## 常见坑
 

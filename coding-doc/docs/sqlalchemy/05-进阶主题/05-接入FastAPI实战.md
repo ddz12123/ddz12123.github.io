@@ -1,38 +1,41 @@
 # 5.5 接入 FastAPI 实战
 
-在 [FastAPI 5.1 分层版 Todo API 实战](../../fastapi/05-实战测试与部署/01-TodoAPI实战.md) 里，我们把数据存在线程安全的内存字典 `TodoStore` 中。这一节演示如何**不动路由语义和 Pydantic 接口契约**，只把存储层替换成 **SQLAlchemy 2.0 + SQLite**（换 MySQL/PG 只需改连接 URL）。
+本节将 [FastAPI 5.1 分层版 Todo API 实战](../../fastapi/05-实战测试与部署/01-TodoAPI实战.md) 的内存 `TodoStore` 替换为 **SQLAlchemy 2.0 Repository**，保持 HTTP 契约、状态码与 Pydantic Schema 结构不变，并说明连接池与测试隔离做法。
 
 ## 1. 请求级 `Session` 生命周期
 
-在 Web 服务里，**`Engine` 全局单例，而 `Session` 必须一请求一创建、一结束就关闭**：
-
 ```mermaid
 flowchart LR
-    Req["HTTP 请求"] --> Dep["Depends(get_db)<br/>创建 Session"]
-    Dep --> Router["router / TodoRepository<br/>读写数据库"]
-    Router --> Ok{"正常返回？"}
-    Ok -->|"是"| Close["finally: db.close()<br/>归还连接池"]
-    Ok -->|"抛异常"| Rb["db.rollback()"] --> Close
+    Req["HTTP 请求"] --> Dep["Depends(get_db)<br/>创建 SessionLocal()"]
+    Dep --> Repo["TodoRepository(db)"]
+    Repo --> Exit{"请求完成状态"}
+    Exit -->|"正常"| Close["finally: db.close()<br/>归还连接池"]
+    Exit -->|"未捕获异常"| Rb["db.rollback() + raise"] --> Close
 ```
+
+- **`engine` 与 `SessionLocal`**：模块级单例（共享连接池）。
+- **`Session`**：由 `Depends(get_db)` 按请求创建，在同一请求内因 FastAPI 依赖缓存只创建一次，并在响应结束前于 `finally` 中必关归还连接。
 
 ## 2. 目录结构
 
 ```text
 fastapi-todo/
 ├── app/
-│   ├── main.py              # 启动建表（生产改用 Alembic）+ 挂载路由
+│   ├── main.py              # lifespan 与路由挂载
 │   ├── db.py                # Engine、SessionLocal、Base、get_db
 │   ├── models/
-│   │   └── todo.py          # SQLAlchemy ORM 模型
+│   │   └── todo.py          # SQLAlchemy ORM 表模型
 │   ├── schemas/
-│   │   └── todo.py          # Pydantic 请求/响应模型（from_attributes=True）
+│   │   └── todo.py          # Pydantic v2 Schema（from_attributes=True）
 │   ├── repositories/
-│   │   └── todo_repo.py     # 数据访问层（不导入 FastAPI）
+│   │   └── todo_repo.py     # 纯 SQLAlchemy 数据访问层（不导入 FastAPI）
 │   └── routers/
-│       └── todos.py         # HTTP 路由层（映射业务异常 -> 404/409）
+│       └── todos.py         # HTTP 路由层（映射领域异常 -> 404 / 409）
+└── tests/
+    └── test_todos_db.py     # 基于 dependency_overrides 的隔离测试
 ```
 
-## 3. 各层核心代码
+## 3. 各层实现
 
 ### `app/db.py`
 
@@ -51,6 +54,7 @@ engine = create_engine(
     connect_args=connect_args,
     pool_pre_ping=True,
 )
+# autoflush=False：避免在只读 SELECT 前意外触发尚未准备好提交的 INSERT
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
 
 
@@ -88,7 +92,7 @@ class Todo(Base):
 
 ### `app/schemas/todo.py`
 
-只需给 `TodoOut` 加上 `model_config = ConfigDict(from_attributes=True)`，Pydantic v2 就能直接把 ORM `Todo` 对象序列化成 JSON：
+输出模型开启 `ConfigDict(from_attributes=True)` 后，Pydantic v2 可直接读取 ORM 实例属性（代替 v1 的 `orm_mode = True`）：
 
 ```python
 from pydantic import BaseModel, ConfigDict, Field
@@ -119,7 +123,7 @@ class TodoListOut(BaseModel):
 
 ### `app/repositories/todo_repo.py`
 
-保持和 FastAPI 5.1 完全一致的领域异常（`DuplicateTitleError`、`TodoNotFoundError`），**不导入 FastAPI**：
+Repository 层**不导入 FastAPI**，通过自定义领域异常屏蔽 `sqlalchemy.exc.IntegrityError` 与 `None`：
 
 ```python
 from sqlalchemy import func, select
@@ -164,7 +168,7 @@ class TodoRepository:
         if done is not None:
             stmt = stmt.where(Todo.done.is_(done))
         if keyword:
-            stmt = stmt.where(Todo.title.contains(keyword.strip()))
+            stmt = stmt.where(Todo.title.contains(keyword.strip(), autoescape=True))
         total = self._db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
         items = self._db.scalars(
             stmt.order_by(Todo.id.desc()).offset((page - 1) * size).limit(size)
@@ -198,6 +202,8 @@ class TodoRepository:
 ```
 
 ### `app/routers/todos.py` 与 `app/main.py`
+
+由于注入的是**同步 `Session`**，路由函数统一声明为普通 **`def`**（交由 AnyIO 线程池并发执行，默认并发上限 40；因此同步连接池 `pool_size + max_overflow` 不宜远低于实际活跃并发度，或需根据压测调整）：
 
 ```python
 # app/routers/todos.py
@@ -278,13 +284,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.db import Base, engine
-from app.models import todo as _todo_model  # noqa: F401 - 确保模型注册到 Base.metadata
+from app.models import todo as _todo_model  # noqa: F401 - 确保注册至 Base.metadata
 from app.routers import todos
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # 仅开发/演示使用 create_all；生产环境请用 Alembic（见 5.3）
+    # 仅限本地开发；生产环境改为 Alembic 迁移（见 5.3）
     Base.metadata.create_all(engine)
     yield
 
@@ -293,17 +299,58 @@ app = FastAPI(title="Todo API (SQLAlchemy)", version="1.0.0", lifespan=lifespan)
 app.include_router(todos.router, prefix="/api/v1")
 ```
 
-:::tip 路由函数用 `def` 而不是 `async def`
-上面所有路由都用的是普通 **`def`**！因为这里注入的是**同步 `Session`**——FastAPI 会自动把 `def` 路由丢进线程池并发执行，不会堵住主事件循环。只有搭配 5.4 的 `AsyncSession` 时才把路由改成 `async def`。
-:::
+## 4. `pytest` 数据库隔离夹具写法
 
-:::tip 测试时怎么隔离数据库？
-借助 `app.dependency_overrides[get_db]` 注入独立的测试库 `SessionLocal`（配合事务回滚或临时 SQLite 文件），就能零污染跑完整套 `pytest` 接口测试。
-:::
+通过 `tmp_path` 为每条测试提供独立 SQLite 文件并覆盖 `get_db`，可避免污染开发库且支持正常测试 `commit()` 与 `IntegrityError`：
+
+```python
+# tests/test_todos_db.py
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.db import Base, get_db
+from app.main import app
+
+
+@pytest.fixture
+def client(tmp_path):
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'test.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    TestingSession = sessionmaker(bind=test_engine, autoflush=False)
+    Base.metadata.create_all(test_engine)
+
+    def override_get_db():
+        db = TestingSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+    test_engine.dispose()
+```
+
+> 生产上若使用多约束表，捕获 `IntegrityError` 时应核对底层 constraint 名称再映射为 `409 DuplicateTitleError`，避免将 `NOT NULL`/`FOREIGN KEY` 误报为标题重复。
+
+## 常见错误
+
+| 报错 / 现象 | 原因 | 解决办法 |
+| --- | --- | --- |
+| `ResponseValidationError`（无法读取 ORM 属性） | 输出模型未配置 `from_attributes=True` | 在 `TodoOut` 添加 `model_config = ConfigDict(from_attributes=True)` |
+| SQLite `ProgrammingError: objects created in a thread...` | 缺 `check_same_thread=False` | 传入 `connect_args={"check_same_thread": False}` |
+| `no such table: todos` | `create_all()` 前未导入 `app.models.todo` | 在 `main.py` 或 `models/__init__.py` 提前导入模型 |
+| 同步 `Session` 放入 `async def` 路由导致吞吐崩溃 | 阻塞主事件循环 | 同步 `Session` 仅配普通 `def` 路由 |
+| 高并发下 Pool `TimeoutError` | `yield` 依赖未 `close()` 或 `pool_size + max_overflow` 过小 | 确认 `finally: db.close()` 且合理匹配线程池/并发上限 |
 
 ## 本节小结
 
-- `Engine` 全局单例，`Session` 通过 `Depends(get_db)` 做到**一请求一会话、`finally` 必关闭**。
-- `repositories/` 层把 `IntegrityError`、`None` 翻译成领域异常，路由层只管转成 `409` / `404`。
-- Pydantic v2 输出模型加上 `ConfigDict(from_attributes=True)` 即可直接返回 ORM 对象。
-- 同步 `Session` 配普通 `def` 路由；`AsyncSession` 配 `async def` 路由，绝不混用。
+- `Engine` 单例 + `Depends(get_db)` 管请求级 `Session`（异常回滚、`finally` 必关）。
+- Repository 层屏蔽 SQLAlchemy 细节与 `IntegrityError`；Schema 输出开启 `ConfigDict(from_attributes=True)`。
+- 同步 `Session` 配普通 `def` 路由；测试通过 `app.dependency_overrides[get_db]` 注入隔离库并记得 `dispose()`。

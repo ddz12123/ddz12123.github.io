@@ -23,6 +23,4 @@
 | 原地改 `JSON` 字典没落库 | 没触发属性脏检查 | 重新赋新 dict，或调 `flag_modified(obj, "col")`（见 2.4） |
 | 左连接统计空部门得到 `1` 而不是 `0` | 用了 `func.count()` | 改成 `func.count(右表.id)`（见 5.1） |
 
-:::tip
-Web 接口层（FastAPI / Pydantic / 422 / CORS / 鉴权）报错请查 [FastAPI 附录 A：常见错误排查](../../fastapi/附录/01-常见错误排查.md)。
-:::
+> **提示**：Web 接口层（FastAPI / Pydantic / 422 / CORS / 鉴权）报错见 [FastAPI 附录 A：常见错误排查](../../fastapi/附录/01-常见错误排查.md)。

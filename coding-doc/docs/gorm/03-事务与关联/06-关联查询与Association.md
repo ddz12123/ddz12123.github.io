@@ -1,116 +1,104 @@
-# 3.6 Preload、Joins 与 Association
+# 3.6 Preload、Joins、InnerJoins 与 Association
 
-学完一对一、一对多、多对多建模后，这一节把关联查询的**选型对比（防 N+1）**、**Association API**、以及**级联创建/删除控制**一次总结到位。
+本节总结 GORM 关联加载的**选型与 SQL 行为差异**、`Association` API 返回值约定，以及**级联写入/删除边界**。
 
-## 1. 什么是 N+1 问题？
+## 1. N+1 成因与 `Preload` 用法
 
-查 100 个用户和每个用户的角色，如果先查 1 次用户列表、再在 `for` 循环里给每个用户单独查角色，会产生 **1 + 100 = 101 条 SQL**——这就是 N+1。
-
-用 `Preload` 后，不管有 10 个还是 1000 个用户，都只需要 **2 条 SQL**（`users` 一条 + `IN (...)` 批量查关联一条）。
-
-## 2. `Preload` 常用写法大全
+逐行遍历 `users` 并在循环内查询每个用户的 `roles` 会发出 `1 + N` 条 SQL。`Preload` 将子表查询合并为一条 `WHERE fk IN (...)` 批量查询：
 
 ```go
-// 1. 单层预加载（参数是结构体字段名！）
+// 1. 单层预加载（参数是 Go 结构体字段名，非表名）
 db.Preload("Roles").Find(&users)
 
-// 2. 嵌套预加载（每多一层多 1 条 SQL）
+// 2. 嵌套预加载（每多一层 +1 条 SQL）
 db.Preload("Orders.Items").Find(&users)
 
-// 3. 一次加载所有顶层关联
+// 3. 预加载全部顶层关联
 db.Preload(clause.Associations).Find(&users)
 
-// 4. 带条件字符串
+// 4. 条件字符串（仅过滤子切片，不过滤主表！）
 db.Preload("Orders", "status = ?", "paid").Find(&users)
 
-// 5. 带自定义函数（排序、Select 裁剪敏感列）
+// 5. 回调定制（裁剪列、排序；禁止在回调中用 Limit 实现“每组 Top N”）
 db.Preload("Roles", func(tx *gorm.DB) *gorm.DB {
 	return tx.Select("id", "name", "sort").Order("sort ASC")
 }).Find(&users)
 ```
 
-## 3. `Preload` vs `Joins("关联名")` vs 手写 `Joins("JOIN ...")`
+## 2. `Preload` vs `Joins("字段名")` vs `InnerJoins("字段名")` vs 手写 `Joins("JOIN ...")`
 
 ```mermaid
 flowchart TD
-    Q["关联查询目标？"] -->|"只是按子表条件过滤主表"| RawJoin["手写 Joins('JOIN ...') + Distinct()<br/>1 条 SQL"]
-    Q -->|"需要把关联字段读进结构体"| T{"关系类型？"}
-    T -->|"Has One / Belongs To（单对象）"| NamedJoin["Joins('字段名')<br/>1 条 LEFT JOIN"]
-    T -->|"Has Many / Many To Many（切片）"| Pre["Preload('字段名')<br/>2~3 条 IN 批量查询"]
+    Q["关联查询需求？"] -->|"仅按子表条件过滤主表"| RawJoin["手写 Joins('JOIN ...') + Distinct()<br/>1 条 SQL"]
+    Q -->|"需将关联数据填充进结构体"| T{"关系类型？"}
+    T -->|"Has One / Belongs To（单对象）"| NamedJoin["Joins('字段名') LEFT JOIN<br/>或 InnerJoins('字段名') INNER JOIN"]
+    T -->|"Has Many / Many To Many（切片）"| Pre["Preload('字段名')<br/>2~3 条 IN 批量 SQL"]
 ```
 
-| 需求 | 推荐写法 | SQL 数量 | 适用关系 |
+| 需求 | 推荐方法 | SQL 形态与条数 | 备注 |
 | --- | --- | --- | --- |
-| 查主表，顺带拿**一对一**或**所属父表** | `db.Joins("Profile").Find(&users)` | **1 条** LEFT JOIN | `Has One`、`Belongs To` |
-| 按**一对一/父表**字段过滤主表 | `db.Joins("Profile").Where("Profile.city = ?", "上海").Find(&users)` | **1 条** LEFT JOIN | `Has One`、`Belongs To` |
-| 查主表，顺带拿**一对多/多对多**切片 | `db.Preload("Orders").Find(&users)` | 2 条（嵌套再 +1） | `Has Many`、`Many To Many` |
-| 按**一对多/多对多**字段过滤主表 | `db.Joins("JOIN orders ON ...").Where(...).Distinct().Find(&users)` | 1 条 JOIN | `Has Many`、`Many To Many` |
+| 查主表 + **一对一 / 所属父表**（允许无子行） | `db.Joins("Profile").Find(&users)` | 1 条 `LEFT JOIN` | PG 下别名加双引号 `"Profile"."city"`，MySQL 下 `` `Profile`.`city` `` |
+| 查主表 + **一对一 / 所属父表**（仅保留有匹配项） | `db.InnerJoins("Profile").Find(&users)` | 1 条 `INNER JOIN` | GORM v1.25+；支持嵌套及过滤回调 `InnerJoins("Profile", db.Where(...))` |
+| 查主表 + **一对多 / 多对多切片** | `db.Preload("Orders").Find(&users)` | 2 条（嵌套再 +1） | 支持主表分页不失真 |
+| 按**一对多 / 多对多**字段筛选主表 | `db.Joins("JOIN orders ON ...").Where(...).Distinct().Find(&users)` | 1 条 `JOIN` | **必加 `Distinct()`** 防主表重复 |
 
-记忆口诀：**一对一/父表用 `Joins("字段名")`，一对多/多对多取列表用 `Preload("字段名")`，按子表过滤主表用手写 `Joins("JOIN ...")` + `Distinct()`。**
+## 3. `Association` API 与返回值差异
 
-## 4. `Association` API 全家桶
+对**主键非零**的主记录管理关联关系（注意 `Find` 与其余方法的返回值区别）：
 
-针对**某一条已存在的主记录**（主键非 0）操作它的关联，所有方法都**直接返回 `error`**（`Count` 返回 `int64`）：
-
-| 方法 | 作用 | 对关联表本身的影响 |
+| 方法 | 返回值类型 | 对关联表行本身的影响 |
 | --- | --- | --- |
-| `Find(&dst)` | 只查这条记录的关联对象 | 无 |
-| `Count()` | 统计关联数量 | 无 |
-| `Append(&obj / &slice)` | 追加关联 | 若对象未入库可能顺带创建 |
-| `Replace(&obj / &slice)` | 全量替换为新关联（删旧关系 + 建新关系） | 多对多仅删中间表；一对一/一对多会把旧记录外键置 `NULL` |
-| `Delete(&obj / &slice)` | 解除指定关联关系 | 多对多仅删中间表；一对一/一对多会把外键置 `NULL` |
-| `Clear()` | 清空该记录的全部关联 | 同上 |
+| `Find(&dst)` | `error` | 只读查询 |
+| `Count()` | `int64`（错误查 `.Association(...).Error`） | 只读计数 |
+| `Append(&obj / &slice)` | `error` | 未入库对象可能触发 `INSERT` |
+| `Replace(&obj / &slice)` | `error` | 多对多仅更新中间表；一对一/一对多将旧行外键置 `NULL`（**外键 `NOT NULL` 会报错！**） |
+| `Delete(&obj / &slice)` | `error` | 同上（解除关系） |
+| `Clear()` | `error` | 同上（解除全部关系） |
+| `Unscoped().Clear()` | `error` | 强制物理删除中间表行（即使中间表含 `DeletedAt`） |
 
 ```go
-var user User
+var user model.User
 db.First(&user, 1)
 
-// 统计角色数
 count := db.Model(&user).Association("Roles").Count()
+if err := db.Model(&user).Association("Roles").Error; err != nil {
+	return err
+}
 
-// 查询角色列表
-var roles []Role
-err := db.Model(&user).Association("Roles").Find(&roles)
+var roles []model.Role
+if err := db.Model(&user).Association("Roles").Find(&roles); err != nil {
+	return err
+}
 
-// 追加角色（已存在的 role 对象）
-err = db.Model(&user).Association("Roles").Append(&role)
-
-// 整批替换（最常用在“编辑用户角色”接口，建议包进事务）
-err = db.Transaction(func(tx *gorm.DB) error {
+// 整批替换建议包裹事务，确保删旧建新原子性
+err := db.Transaction(func(tx *gorm.DB) error {
 	return tx.Model(&user).Association("Roles").Replace(&newRoles)
 })
-
-// 解除单个关联
-err = db.Model(&user).Association("Roles").Delete(&role)
-
-// 清空全部关联
-err = db.Model(&user).Association("Roles").Clear()
 ```
 
-> **常见错**：把 `Association("Roles").Count()` 误以为是 `tx.Count(&n)`；以及给 `Append` / `Replace` 忘了传指针。
+## 4. 级联写入与级联删除控制矩阵
 
-## 5. 级联写入与级联删除控制
-
-| 场景 | 写法 | 说明 |
+| 场景 | 写法 | 实际效果 |
 | --- | --- | --- |
-| 创建/更新主表时**完全跳过**所有关联 | `db.Omit(clause.Associations).Create(&user)` | 只写 `users` 表 |
-| 只绑定已有角色，**不改动** `roles` 表内容 | `db.Omit("Roles.*").Create(&user)` | 只插 `users` 和中间表 `user_roles` |
-| 更新主表时连同嵌套关联的属性一起更新 | `db.Session(&gorm.Session{FullSaveAssociations: true}).Updates(&user)` | 慎用，注意范围 |
-| 删除用户时**同时删掉关联记录**（应用层） | `db.Select("Profile", "Orders").Delete(&user)` | 也会触发各表的软删除 |
-| 删除用户时清空所有关联 | `db.Select(clause.Associations).Delete(&user)` | 影响面较大，确认业务需要再使用 |
+| 创建/更新主表时完全忽略所有关联 | `db.Omit(clause.Associations).Create(&user)` | 仅写入 `users` |
+| 创建主表并绑定**已有**角色（不插入/更新 `roles`） | `db.Omit("Roles.*").Create(&user)` | 仅插 `users` 与中间表 `user_roles` |
+| 保存主表及关联对象全部字段更新 | `db.Session(&gorm.Session{FullSaveAssociations: true}).Updates(&user)` | 慎用，易覆盖对端已有记录 |
+| 应用层删除主表同时删除子表（支持软删除） | `db.Select("Profile", "Orders").Delete(&user)` | 依次触发对应表的软删/物理删 |
+| 删除主表并关联清空所有子表 | `db.Select(clause.Associations).Delete(&user)` | 影响面极大，务必核对业务范围 |
+| 数据库物理级联 `OnDelete:CASCADE` | 模型外键标签 `constraint:OnDelete:CASCADE` | **仅物理 `DELETE` 触发**，软删除不触发 |
 
 ## 常见坑
 
 | 报错 / 现象 | 原因 | 解决办法 |
 | --- | --- | --- |
-| `unsupported relations for schema` | `Preload` 里写了表名 `roles` 或未导出的小写字段 | 改成结构体字段名 `Roles` |
-| 关联数据永远为空 / `nil` | 默认懒加载关闭，不写 `Preload`/`Joins` 就不查 | 查询时显式加上 `Preload` 或 `Joins` |
-| `Joins("Orders")` 报错或数据异常 | `Joins("字段名")` 不支持切片关联 | 一对多/多对多用 `Preload` |
-| `Association` 操作报主键为空 | `user.ID` 为 `0` | 先查出带 `ID` 的主记录，或赋值 `user.ID` |
+| `unsupported relations for schema` | `Preload` 误传表名 `"roles"` 或小写字段 | 改为结构体导出字段名 `"Roles"` |
+| `Joins("Orders")` 报错或数据错位 | `Joins("字段名")` 不支持切片关联 | 一对多/多对多用 `Preload` |
+| `Preload` 回调 `Limit(2)` 后仅第一个用户有数据 | `Limit` 作用于全局 `IN (...)` 子查询 | 每组 Top-N 须用窗口函数 `ROW_NUMBER()` 原生 SQL |
+| `Replace` 一对一/一对多报外键非空错 | 旧行外键为 `NOT NULL`，默认置 `NULL` | 改在事务内显式更新或先删旧再建新 |
+| `Association` 操作报主键为空 | `user.ID == 0` | 先查出或显式赋值 `user.ID` |
 
 ## 本节小结
 
-- 远离 N+1：查列表批量预加载，不要在 `for` 循环里查关联。
-- 一对一/Belongs To 首选 `Joins("字段名")`；一对多/多对多首选 `Preload("字段名")`。
-- `Association` API 专门管理单条主记录的关联关系，`Replace` 是“编辑绑定”的标配。
-- 写关联时用 `Omit("Roles.*")` 防止误插/误改已有的对端记录。
+- 一对一/Belongs To 用 `Joins("字段")` 或 `InnerJoins("字段")`；一对多/多对多取列表用 `Preload("字段")`；按子表筛选主表用手写 `JOIN` + `Distinct()`。
+- 关联写操作常用 `Omit("Roles.*")` 避免误改已有对端表；`Association` 批替换包入 `db.Transaction`。
+- 数据库 `OnDelete:CASCADE` 不对软删除生效，软删级联需应用层 `Select("...").Delete(&u)`。

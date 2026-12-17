@@ -1,39 +1,46 @@
 # 5.1 分层版 Todo API 实战
 
-把前 4 章学到的 **`APIRouter`、Pydantic v2、依赖注入 `Depends`、`exclude_unset`、`HTTPException`、并发安全** 串起来，写出一个**真正分层、不靠 `global` 全局变量**的内存版 Todo API。
+本节组合 `APIRouter`、Pydantic v2、`Depends`、`exclude_unset=True` 与领域异常映射，实现无 `global` 可变状态泄漏的三层 Todo API。持久化版本见 [SQLAlchemy 5.5 接入 FastAPI 实战](../../sqlalchemy/05-进阶主题/05-接入FastAPI实战.md)。
 
-## 1. 目录结构
+## 1. 请求流与目录结构
+
+```mermaid
+flowchart LR
+    C["HTTP 客户端"] --> R["routers/todos.py<br/>参数校验 / 领域异常 -> 404/409"]
+    R --> S["services/todo_store.py<br/>Lock 并发安全 + 业务规则<br/>（零 FastAPI 依赖）"]
+    S -.->|"替换存储层"| DB["SQLAlchemy TodoRepository"]
+```
 
 ```text
 fastapi-todo/
 ├── app/
 │   ├── __init__.py
-│   ├── main.py              # 应用入口、挂载路由与 /health
+│   ├── main.py              # 应用装配与 /health
 │   ├── schemas/
 │   │   ├── __init__.py
-│   │   └── todo.py          # 请求/响应模型
+│   │   └── todo.py          # 请求/响应 Schema
 │   ├── services/
 │   │   ├── __init__.py
-│   │   └── todo_store.py    # 线程安全的内存存储与业务规则
+│   │   └── todo_store.py    # 线程安全内存存储与领域异常
 │   └── routers/
 │       ├── __init__.py
 │       └── todos.py         # HTTP 路由层
 └── tests/
-    └── test_todos.py        # 下一节编写自动化测试
+    └── test_todos.py        # 5.2 节编写自动化测试
 ```
 
-## 2. 接口清单
+## 2. 接口契约
 
 | 方法 | 路径 | 说明 | 状态码 |
 | --- | --- | --- | --- |
-| `GET` | `/health` | 健康检查 | `200` |
-| `POST` | `/api/v1/todos` | 新建（重名返回 `409`） | `201` |
-| `GET` | `/api/v1/todos` | 列表（`done`、`keyword`、`page`、`size`） | `200` |
+| `GET` | `/health` | 存活探针 | `200` |
+| `POST` | `/api/v1/todos` | 创建（重名返回 `409`，纯空白返回 `400`） | `201` |
+| `GET` | `/api/v1/todos` | 分页查询（`done`、`keyword`、`page`、`size`） | `200` |
 | `GET` | `/api/v1/todos/{todo_id}` | 详情（不存在返回 `404`） | `200` |
-| `PATCH` | `/api/v1/todos/{todo_id}` | 局部更新 | `200` |
-| `DELETE` | `/api/v1/todos/{todo_id}` | 删除 | `204` |
+| `PATCH` | `/api/v1/todos/{todo_id}` | 局部更新（`exclude_unset=True`） | `200` |
+| `DELETE` | `/api/v1/todos/{todo_id}` | 删除（无响应体） | `204` |
 
-## 3. 编写各层代码
+## 3. 各层实现
 
 ### `app/schemas/todo.py`
 
@@ -63,6 +70,11 @@ class TodoListOut(BaseModel):
 ```
 
 ### `app/services/todo_store.py`
+
+设计要点：
+- **临界区加锁**：路由为普通 `def`（在 AnyIO 多线程中并发执行），`self._lock` 保护 `_items` 与自增 `_next_id` 的原子读写；`list()` 先在锁内快照 `list(self._items.values())`，随后在锁外执行过滤与切片以缩短持锁时间。
+- **返回副本**：每次返回 `dict(item)`，防止调用方在锁外修改内部状态字典。
+- **异常解耦**：抛出领域异常 `DuplicateTitleError` / `TodoNotFoundError`，不导入 `fastapi.HTTPException`。
 
 ```python
 import threading
@@ -106,7 +118,7 @@ class TodoStore:
         if keyword:
             kw = keyword.lower().strip()
             rows = [t for t in rows if kw in t["title"].lower()]
-        total = len(rows)  # 先算筛选后总数，再做分页切片
+        total = len(rows)  # 先计算过滤后总数，再做分页切片
         start = (page - 1) * size
         return {"total": total, "items": rows[start : start + size]}
 
@@ -230,24 +242,18 @@ def health():
     return {"status": "ok"}
 ```
 
-## 4. 启动并验证
-
-在 `fastapi-todo/` 根目录启动：
+## 4. 启动与 `curl` 验证
 
 ```bash
 uvicorn app.main:app --reload
-```
 
-用 `curl` 走完 CRUD 流程：
-
-```bash
 curl -X POST http://127.0.0.1:8000/api/v1/todos -H "Content-Type: application/json" -d '{"title":"学习 FastAPI"}'
 curl "http://127.0.0.1:8000/api/v1/todos?page=1&size=10"
 curl -X PATCH http://127.0.0.1:8000/api/v1/todos/1 -H "Content-Type: application/json" -d '{"done":true}'
 curl -i -X DELETE http://127.0.0.1:8000/api/v1/todos/1
 ```
 
-## 为什么这样分层更好？
+## 本节小结
 
-- `services/todo_store.py` **完全不导入 FastAPI**——以后接入 MySQL 时，只需要重写这个存储层（搭配 [SQLAlchemy 2.0 教程](../../sqlalchemy/)），路由和 Pydantic 模型基本不用动；
-- 下一节写单元测试时，通过 `app.dependency_overrides[get_store]` 就能给每条测试注入一个全新空仓库，彻底杜绝测试互相污染！
+- 三层职责：`schemas`（契约）、`services`（线程安全存储与领域异常，零 HTTP 依赖）、`routers`（参数校验与状态码映射）。
+- `get_store` 经由 `Depends` 注入，便于 5.2 测试覆盖及后续替换为 SQLAlchemy 2.0 Repository。
