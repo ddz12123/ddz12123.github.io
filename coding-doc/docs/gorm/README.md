@@ -27,9 +27,11 @@ GORM 是 Go 生态最常用的 ORM 框架：用 Go 结构体映射数据库表�
 - [3.5 多对多关系（Many To Many）](03-事务与关联/05-多对多关系.md) —— `User ↔ Role` 中间表、自定义外键、`SetupJoinTable` 附加字段与 RBAC 查询
 - [3.6 Preload、Joins 与 Association](03-事务与关联/06-关联查询与Association.md) —— 防 N+1、条件预加载、关联 API、级联创建与级联删除
 
-### 第 4 章 原生 SQL 与调试
+### 第 4 章 原生 SQL、调试与实战
 - [4.1 原生 SQL、错误处理与调试](04-原生SQL与调试/01-原生SQL错误处理与调试.md) —— `Raw`/`Exec`、`WithContext`、Hooks、Scopes、`Debug`/`DryRun`/`ToSQL` 与速查表
+- [4.2 接入 Gin 实战：实现 TodoRepository](04-原生SQL与调试/02-接入Gin实战.md) —— 依赖注入 `*gorm.DB`、`WithContext(ctx)`、`404`/`409` 错误翻译与分层衔接
 
-## 官方资料
+## 延伸阅读
 
+- 搭配 Web 框架实战：[Gin 教程](../gin/)
 - GORM 官方中文文档：<https://gorm.io/zh_CN/docs/>

@@ -2,59 +2,46 @@
 sidebar_position: 0
 ---
 
-# FastAPI 零基础教程
+# FastAPI 入门到实战教程
 
-> 一份**纯 FastAPI** 的新手教程：不混数据库与 ORM，每个知识点配完整可运行代码和真实输出，让你从第一个接口一路写到鉴权、测试与部署。
+面向**学过 Python 基础**的开发者：按真实项目写法重构，不往 `main.py` 里塞测试代码，每节聚焦一个核心主题，覆盖 **`async def` vs `def`、依赖注入、中间件、`pydantic-settings`、JWT + RBAC、分层 Todo API、`pytest` 和生产部署**。
 
-- 环境要求：Python 3.10+、FastAPI 0.110+（示例基于 Python 3.12、FastAPI 0.168、Pydantic 2.14 实测）、Uvicorn。
-- 前置知识：基础 Python（函数、类型注解、字典、列表、类、装饰器）。
+- 环境要求：**Python 3.10+**、**FastAPI 0.110+**、**Pydantic v2**、**Uvicorn**。
+- 数据库衔接：本教程专注 HTTP API 层；持久化存库请搭配 [SQLAlchemy 2.0 教程](../sqlalchemy/)。
 
 ## 目录
 
-### 第 1 章 入门准备（`01-入门准备/`）
+### 第 1 章 入门准备
+- [1.1 认识 FastAPI](01-入门准备/01-认识FastAPI.md) —— Starlette + Pydantic、框架选型与路线图
+- [1.2 环境搭建](01-入门准备/02-环境搭建.md) —— `venv`（`python -m pip`）与 `uv` 搭建
+- [1.3 第一个 API 程序](01-入门准备/03-第一个API程序.md) —— 干净的 `main.py`、`uvicorn` 启动与 `/docs`
 
-| 文件 | 内容 |
-|------|------|
-| [1.1 认识 FastAPI](01-入门准备/01-认识FastAPI.md) | FastAPI 是什么、能做什么、核心特点 |
-| [1.2 环境搭建](01-入门准备/02-环境搭建.md) | 虚拟环境（`venv` / `uv`）、安装依赖、验证 |
-| [1.3 第一个 API 程序](01-入门准备/03-第一个API程序.md) | 最小应用、逐行解释、启动与自动文档 `/docs` |
+### 第 2 章 请求与响应
+- [2.1 路径参数与查询参数](02-请求与响应/01-路径与查询参数.md) —— 路由顺序、`Enum`、`:path`、`Query` 与别名
+- [2.2 请求体与 Pydantic 模型](02-请求与响应/02-请求体与Pydantic模型.md) —— `BaseModel`、`Field`、`@field_validator`、`@model_validator` 与 `exclude_unset`
+- [2.3 响应模型与状态码](02-请求与响应/03-响应模型与状态码.md) —— `-> OutModel` / `response_model`、泛型包装与响应类
+- [2.4 表单与文件上传](02-请求与响应/04-表单与文件上传.md) —— `python-multipart`、`UploadFile` 安全校验与下载
+- [2.5 错误处理](02-请求与响应/05-错误处理.md) —— `raise HTTPException`、业务异常与统一 404/422 格式
 
-### 第 2 章 请求与响应（`02-请求与响应/`）
+### 第 3 章 核心机制
+- [3.1 `async def` 与 `def` 怎么选](03-核心机制/01-async与def并发模型.md) —— 事件循环 vs 线程池，避开阻塞性能大坑
+- [3.2 依赖注入（Depends）](03-核心机制/02-依赖注入Depends.md) —— 公共依赖、`yield` 清理、嵌套依赖与 `dependency_overrides`
+- [3.3 中间件与 CORS](03-核心机制/03-中间件与CORS.md) —— 洋葱模型、真实耗时/`X-Request-ID`、CORS 与 GZip
 
-| 文件 | 内容 |
-|------|------|
-| [2.1 路径参数](02-请求与响应/01-路径参数.md) | 动态路径、类型校验、枚举、路由顺序 |
-| [2.2 查询参数](02-请求与响应/02-查询参数.md) | 默认值、可选/必填、`Query` 校验约束 |
-| [2.3 请求体与 Pydantic 模型](02-请求与响应/03-请求体与Pydantic模型.md) | JSON 接收、`Field`、嵌套模型、自定义校验 |
-| [2.4 响应模型与状态码](02-请求与响应/04-响应模型与状态码.md) | `response_model` 过滤字段、状态码、响应头/Cookie |
-| [2.5 表单与文件上传](02-请求与响应/05-表单与文件上传.md) | `Form`、`UploadFile`、大小校验、文件下载 |
-| [2.6 错误处理](02-请求与响应/06-错误处理.md) | `HTTPException`、自定义异常、统一错误格式 |
+### 第 4 章 工程化与认证
+- [4.1 项目拆分与生命周期](04-工程化与认证/01-项目拆分与生命周期.md) —— `APIRouter` 目录分层、`lifespan` 与 `BackgroundTasks`
+- [4.2 配置管理](04-工程化与认证/02-配置管理.md) —— `pydantic-settings`、`.env.example` 与 `Depends(get_settings)`
+- [4.3 JWT 认证与权限控制](04-工程化与认证/03-JWT认证与权限控制.md) —— `bcrypt` + `pyjwt`、对接配置、401 认证与 403 RBAC 鉴权
 
-### 第 3 章 核心机制与工程化（`03-核心机制与工程化/`）
+### 第 5 章 实战、测试与部署
+- [5.1 分层版 Todo API 实战](05-实战测试与部署/01-TodoAPI实战.md) —— `schemas` / `services` / `routers` 分层 + 线程安全 CRUD
+- [5.2 自动化测试](05-实战测试与部署/02-自动化测试.md) —— `pytest` + `TestClient` + `dependency_overrides` + `parametrize`
+- [5.3 部署上线](05-实战测试与部署/03-部署上线.md) —— VM vs 容器 worker、非 root `Dockerfile`、`.dockerignore` 与 Nginx
 
-| 文件 | 内容 |
-|------|------|
-| [3.1 依赖注入（Depends）](03-核心机制与工程化/01-依赖注入Depends.md) | 公共依赖、`Annotated`、`yield` 清理、嵌套依赖 |
-| [3.2 路由拆分与生命周期](03-核心机制与工程化/02-路由拆分与生命周期.md) | `APIRouter` 多文件组织、`lifespan`、`BackgroundTasks` |
-| [3.3 中间件与 CORS](03-核心机制与工程化/03-中间件与CORS.md) | 洋葱模型、请求耗时日志、`CORSMiddleware`、`GZipMiddleware` |
-| [3.4 配置管理与 JWT 认证](03-核心机制与工程化/04-配置管理与JWT认证.md) | `pydantic-settings`、`bcrypt` + `pyjwt` 登录鉴权（纯内存版） |
+### 附录
+- [附录 A：常见错误排查](附录/01-常见错误排查.md)
+- [附录 B：常用语法速查](附录/02-常用语法速查.md)
 
-### 第 4 章 实战、测试与部署（`04-实战测试与部署/`）
+## 官方资料
 
-| 文件 | 内容 |
-|------|------|
-| [4.1 内存版 Todo API 实战](04-实战测试与部署/01-内存版TodoAPI实战.md) | 完整增删改查、筛选分页、局部更新 |
-| [4.2 自动化测试](04-实战测试与部署/02-自动化测试.md) | `pytest` + `TestClient`、`dependency_overrides`、鉴权测试 |
-| [4.3 部署上线](04-实战测试与部署/03-部署上线.md) | 生产启动、Dockerfile、Nginx 反向代理、检查清单 |
-
-### 附录（`附录/`）
-
-| 文件 | 内容 |
-|------|------|
-| [附录 A：常见错误排查](附录/01-常见错误排查.md) | 启动、422 校验、CORS、认证与环境报错速查 |
-| [附录 B：常用语法速查](附录/02-常用语法速查.md) | FastAPI、Pydantic v2、pytest 常用写法速查 |
-
-## 延伸阅读
-
-- 需要把接口接入关系型数据库？请独立学习 [SQLAlchemy 2.0 教程](../sqlalchemy/)。
-- 官方文档：[FastAPI 文档](https://fastapi.tiangolo.com/zh/)、[Pydantic v2 文档](https://docs.pydantic.dev/latest/)
+- [FastAPI 中文官方文档](https://fastapi.tiangolo.com/zh/) / [Pydantic v2 文档](https://docs.pydantic.dev/latest/)

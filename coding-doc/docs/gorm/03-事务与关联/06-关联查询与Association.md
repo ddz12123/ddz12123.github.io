@@ -31,6 +31,14 @@ db.Preload("Roles", func(tx *gorm.DB) *gorm.DB {
 
 ## 3. `Preload` vs `Joins("关联名")` vs 手写 `Joins("JOIN ...")`
 
+```mermaid
+flowchart TD
+    Q["关联查询目标？"] -->|"只是按子表条件过滤主表"| RawJoin["手写 Joins('JOIN ...') + Distinct()<br/>1 条 SQL"]
+    Q -->|"需要把关联字段读进结构体"| T{"关系类型？"}
+    T -->|"Has One / Belongs To（单对象）"| NamedJoin["Joins('字段名')<br/>1 条 LEFT JOIN"]
+    T -->|"Has Many / Many To Many（切片）"| Pre["Preload('字段名')<br/>2~3 条 IN 批量查询"]
+```
+
 | 需求 | 推荐写法 | SQL 数量 | 适用关系 |
 | --- | --- | --- | --- |
 | 查主表，顺带拿**一对一**或**所属父表** | `db.Joins("Profile").Find(&users)` | **1 条** LEFT JOIN | `Has One`、`Belongs To` |

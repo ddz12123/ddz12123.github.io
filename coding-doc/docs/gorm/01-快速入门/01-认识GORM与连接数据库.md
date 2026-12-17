@@ -7,6 +7,15 @@ ORM（对象关系映射）让你用操作 Go 结构体的方式操作数据库�
 | `db.Create(&user)` | `INSERT INTO users (...) VALUES (...)` |
 | `db.First(&user, 10)` | `SELECT * FROM users WHERE id = 10 ORDER BY id LIMIT 1` |
 
+## 学习路线
+
+```mermaid
+flowchart LR
+    C1["第 1 章<br/>连接 / 模型 / AutoMigrate"] --> C2["第 2 章<br/>增删改查 / 分页 / 软删除"]
+    C2 --> C3["第 3 章<br/>事务 / 表关系 / 防 N+1"]
+    C3 --> C4["第 4 章<br/>原生 SQL / 调试 / 接入 Gin"]
+```
+
 ## 1. 安装依赖
 
 ```bash
@@ -155,6 +164,7 @@ type Role struct {
 若希望全项目统一**单数表名**或加表前缀，在 `&gorm.Config{}` 中配置 `NamingStrategy`：
 
 ```go
+// 需额外导入 "gorm.io/gorm/schema"
 NamingStrategy: schema.NamingStrategy{
 	TablePrefix:   "t_",  // 表名前缀：t_users
 	SingularTable: true,  // 使用单数表名：t_user
@@ -226,3 +236,4 @@ err := db.DB.Where("status = ?", 1).Order("id DESC").Limit(10).Find(&users).Erro
 - 连接时顺手配好 `Logger`、`TranslateError: true` 和连接池三件套（`MaxIdleConns`/`MaxOpenConns`/`ConnMaxLifetime`）。
 - 结构体字段标签分清楚 `gorm` 与 `json`；`AutoMigrate` 幂等但不自动删列。
 - 链式方法拼条件，终结方法发 SQL，每次执行检查 `.Error`。
+- 配套 Web 分层实践见 [4.2 接入 Gin 实战：实现 TodoRepository](../04-原生SQL与调试/02-接入Gin实战.md)。

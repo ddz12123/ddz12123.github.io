@@ -1,53 +1,48 @@
 # 1.1 认识 FastAPI
 
-> 一句话：了解 FastAPI 是什么、能做什么、有什么特点，并看一眼最小 API 程序。
+FastAPI 是目前最受欢迎的 Python Web API 框架，专门用来写返回 JSON 的后端接口。它底层由两个成熟组件组成：
 
-## 知识点 1：FastAPI 是什么
+- **Starlette**：负责路由匹配、HTTP 请求/响应、中间件、WebSocket；
+- **Pydantic**：负责参数校验、类型转换和 JSON 序列化。
 
-- **FastAPI** 是现代 Python Web API 框架，专门用来写返回 JSON 的后端接口。
-- 底层基于 **Starlette**（处理路由、HTTP、中间件）和 **Pydantic**（参数校验与 JSON 序列化）。
-- 写好类型注解，自动得到：**参数校验**、**报错信息**、**交互式文档**（`/docs`）。
+你只需要写好**标准 Python 类型注解**，FastAPI 自动帮你免费送三件事：**参数校验、可读错误提示、可在线调试的 `/docs` 接口文档**。
 
-## 知识点 2：核心特点
-
-- **写法简洁**：函数加装饰器就是一个接口，比 Django 轻很多。
-- **自动校验**：写 `item_id: int`，传 `"abc"` 自动返回 HTTP `422` 错误。
-- **自动文档**：启动后打开 `/docs`，直接在网页里点按钮测接口。
-- **性能高**：支持 `async def` 异步，也兼容普通 `def`。
-
-## 知识点 3：一个最小的 FastAPI 程序
+## 一眼看懂最小 FastAPI 程序
 
 ```python
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 app = FastAPI()
 
 
-@app.get("/")
-def read_root():
-    return {"message": "Hello, FastAPI!"}
-
-
-if __name__ == "__main__":
-    client = TestClient(app)
-    r = client.get("/")
-    print(r.status_code, r.json())
+@app.get("/users/{user_id}")
+def get_user(user_id: int, lang: str = "zh"):
+    return {"user_id": user_id, "lang": lang}
 ```
 
-运行结果：
+客户端请求：
 
-```text
-200 {'message': 'Hello, FastAPI!'}
+- `GET /users/42?lang=en` → 自动返回 `200` 和 `{"user_id": 42, "lang": "en"}`（且 `user_id` 已经是 `int`）；
+- `GET /users/abc` → 自动拦截并返回 `422` 和详细字段报错，连一行 `if` 校验都不用写。
+
+## 与 Flask / Django 怎么选
+
+| 框架 | 定位 | 适合场景 |
+| --- | --- | --- |
+| **FastAPI** | 现代异步 API 框架 | REST API、前后端分离后端、微服务、AI / 大模型接口（首选） |
+| **Flask** | 极简微框架 | 极小工具站或老项目维护 |
+| **Django** | 全家桶（自带 Admin、ORM、模板） | 需要开箱即用后台管理系统的大型传统网站 |
+
+> FastAPI **不绑定数据库**，只专注做好 HTTP 接口层；需要接 MySQL/PostgreSQL 时，可独立搭配 [SQLAlchemy 2.0 教程](../../sqlalchemy/)。
+
+## 本教程路线
+
+```mermaid
+flowchart LR
+    A["01 入门准备"] --> B["02 请求与响应"]
+    B --> C["03 核心机制<br/>async / Depends / 中间件"]
+    C --> D["04 工程化与认证<br/>拆分 / 配置 / JWT"]
+    D --> E["05 实战测试与部署"]
 ```
 
-:::tip
-`TestClient` 让你不用起服务器也能直接测试接口，本教程所有示例都会附带它来验证输出。想启动真正能用浏览器访问的服务，看 1.3。
-:::
-
-## 小结
-
-- FastAPI 是基于 Starlette + Pydantic 的现代 Python API 框架。
-- 利用 Python 类型注解自动完成参数校验和接口文档生成。
-- 适合写 RESTful API、微服务、AI 服务接口等后端场景。
-- 本教程专注 FastAPI 本身；需要接数据库请配合 [SQLAlchemy 2.0 教程](../../sqlalchemy/)。
+教程中所有接口代码均按**真实项目写法**编写（不把测试代码混进 `main.py`），统一用 `uvicorn` 启动 + `curl` 或 `/docs` 验证；自动化测试（`pytest` + `TestClient`）在 5.2 集中讲解。

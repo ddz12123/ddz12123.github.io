@@ -2,6 +2,13 @@
 
 `c *gin.Context` 是**单次请求的上下文对象**：读参数、写响应头、回 JSON、在中间件和处理函数之间传值，全部通过它完成。每个请求都会分配独立的 `Context`，请求结束即回收。
 
+```mermaid
+flowchart LR
+    Req["HTTP 请求"] --> MW["中间件（c.Set / c.Header）"]
+    MW --> H["Handler（c.Param / ShouldBindJSON / c.JSON）"]
+    H --> Resp["HTTP 响应"]
+```
+
 ## 1. Context 常用方法速查
 
 | 分类 | 常用方法 | 作用 |
@@ -33,7 +40,7 @@ import (
 func main() {
 	r := gin.Default()
 
-	// 简单中间件：往 Context 里塞一个 request_id，并加响应头
+	// 简单中间件预览（第 4 章详解）：往 Context 里塞 request_id，并加响应头
 	r.Use(func(c *gin.Context) {
 		c.Set("request_id", "req-001")
 		c.Header("X-App", "gin-tutorial")

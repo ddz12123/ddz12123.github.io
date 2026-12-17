@@ -228,14 +228,38 @@ http://localhost:8080/doc/
 
 即可看到 `Todo API` 的全部 5 个接口，展开任意一条点击调试即可向本机服务发真实请求。
 
-## 5. 与主流 `swag` + `gin-swagger` 方案对比
+## 5. 行业主流方案：`swaggo/swag` + `gin-swagger` 快速上手
 
 | 方案 | 优点 | 缺点 |
 | --- | --- | --- |
-| `qingfeng` | 启动即自动生成，不用额外装 CLI | 相对小众 |
-| `swaggo/swag` + `gin-swagger` | 社区最主流、资料最多（默认访问 `/swagger/index.html`） | 需安装 `swag` CLI，每次改注释要手动执行 `swag init` |
+| `qingfeng`（上文） | 启动即自动生成，不用额外装 CLI | 相对小众 |
+| **`swaggo/swag` + `gin-swagger`** | **社区最主流、资料最多**（默认访问 `/swagger/index.html`） | 需装 `swag` CLI，改注释后执行 `swag init` |
 
-两者的 `@Summary`、`@Tags`、`@Param`、`@Router` 注释语法基本一致，学会一套就能无缝切换。
+两者的 `@Summary`、`@Tags`、`@Param`、`@Router` 注释语法**完全一致**，切到主流方案只需 3 步：
+
+```bash
+# 1. 安装 CLI 与 Gin 适配包
+go install github.com/swaggo/swag/cmd/swag@latest
+go get github.com/swaggo/gin-swagger
+go get github.com/swaggo/files
+
+# 2. 扫描注释生成 docs/ 目录
+swag init
+```
+
+```go
+// 3. 导入生成的 docs 包并注册路由
+import (
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
+
+	_ "gin-todo/docs" // 执行 init() 注册生成的 OpenAPI 文档
+)
+
+r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+```
+
+启动后访问 `http://localhost:8080/swagger/index.html` 即可调试。
 
 ## 常见坑
 
