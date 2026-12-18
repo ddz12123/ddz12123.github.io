@@ -19,9 +19,9 @@ const COURSES: Course[] = [
   {
     icon: '🐍',
     title: 'Python',
-    description: '从零基础到实战项目，覆盖语法、数据结构、函数、面向对象与文件操作。',
+    description: '从零基础到进阶实战，覆盖语法、面向对象、上下文管理器、async/await 异步并发与工程测试。',
     to: '/docs/python/',
-    tags: ['零基础友好', '实战项目'],
+    tags: ['入门到进阶', '异步并发'],
     accent: '#3776ab',
   },
   {
@@ -140,7 +140,7 @@ function Hero() {
           </div>
           <div className={styles.heroStatDivider} />
           <div className={styles.heroStat}>
-            <strong>180+</strong>
+            <strong>230+</strong>
             <span>篇图文章节</span>
           </div>
           <div className={styles.heroStatDivider} />

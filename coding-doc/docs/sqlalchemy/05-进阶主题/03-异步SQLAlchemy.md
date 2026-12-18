@@ -1,4 +1,4 @@
-# 5.4 异步 SQLAlchemy
+# 5.3 异步 SQLAlchemy
 
 在 `asyncio` 事件循环（如纯异步 FastAPI、`aiohttp`、高并发采集器）中调用同步 DBAPI 会阻塞事件循环。SQLAlchemy 2.0 异步扩展通过 `AsyncEngine` / `AsyncSession` 与 **`greenlet`** 桥接层实现非阻塞 I/O。
 

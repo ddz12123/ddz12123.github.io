@@ -25,7 +25,7 @@ sidebar_position: 0
 
 ### 第 3 章 核心机制
 - [3.1 `async def` 与 `def` 怎么选](03-核心机制/01-async与def并发模型.md) —— 事件循环 vs 线程池，避开阻塞性能大坑
-- [3.2 依赖注入（Depends）](03-核心机制/02-依赖注入Depends.md) —— 公共依赖、`yield` 清理、嵌套依赖与 `dependency_overrides`
+- [3.2 依赖注入（Depends）](03-核心机制/02-依赖注入Depends.md) —— `Annotated` 语法拆解、嵌套/类/工厂依赖、`yield` 清理与 `dependency_overrides`
 - [3.3 中间件与 CORS](03-核心机制/03-中间件与CORS.md) —— 洋葱模型、真实耗时/`X-Request-ID`、CORS 与 GZip
 
 ### 第 4 章 工程化与认证

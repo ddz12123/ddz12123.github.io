@@ -1,6 +1,6 @@
 # 5.1 分层版 Todo API 实战
 
-本节组合 `APIRouter`、Pydantic v2、`Depends`、`exclude_unset=True` 与领域异常映射，实现无 `global` 可变状态泄漏的三层 Todo API。持久化版本见 [SQLAlchemy 5.5 接入 FastAPI 实战](../../sqlalchemy/05-进阶主题/05-接入FastAPI实战.md)。
+本节组合 `APIRouter`、Pydantic v2、`Depends`、`exclude_unset=True` 与领域异常映射，实现无 `global` 可变状态泄漏的三层 Todo API。持久化版本见 [SQLAlchemy 5.4 接入 FastAPI 实战](../../sqlalchemy/05-进阶主题/04-接入FastAPI实战.md)。
 
 ## 1. 请求流与目录结构
 

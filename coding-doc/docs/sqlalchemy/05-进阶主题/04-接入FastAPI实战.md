@@ -1,4 +1,4 @@
-# 5.5 接入 FastAPI 实战
+# 5.4 接入 FastAPI 实战
 
 本节将 [FastAPI 5.1 分层版 Todo API 实战](../../fastapi/05-实战测试与部署/01-TodoAPI实战.md) 的内存 `TodoStore` 替换为 **SQLAlchemy 2.0 Repository**，保持 HTTP 契约、状态码与 Pydantic Schema 结构不变，并说明连接池与测试隔离做法。
 
@@ -290,7 +290,7 @@ from app.routers import todos
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # 仅限本地开发；生产环境改为 Alembic 迁移（见 5.3）
+    # 仅限本地开发；生产环境改为 Alembic 迁移（见第 6 章）
     Base.metadata.create_all(engine)
     yield
 

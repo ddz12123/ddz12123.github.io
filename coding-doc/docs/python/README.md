@@ -2,9 +2,9 @@
 sidebar_position: 0
 ---
 
-# Python 零基础入门教程
+# Python 入门到进阶教程
 
-面向**第一次学编程**的新手：不讲废话，每个知识点配**说明 + 可运行示例 + 预期输出 + 常见坑**。带运行按钮的代码块可以直接在页面里改代码、点运行。
+面向**零基础入门到进阶开发者**：不讲废话，每个知识点配**说明 + 可运行示例 + 预期输出 + 常见坑**。从基础语法一路覆盖到生成器、`with` 上下文管理器、类型注解、`async / await` 异步并发与工程化测试；带运行按钮的代码块可以直接在页面里改代码、点运行。
 
 ## 目录
 
@@ -58,6 +58,25 @@ sidebar_position: 0
 - [9.3 封装与 @property](09-面向对象/03-封装与property.md) —— `_` / `__` 约定、方法把关与 `@property` 校验
 - [9.4 继承与多态](09-面向对象/04-继承与多态.md) —— 重写、`super()`、多态、`isinstance()`、组合与 MRO
 - [9.5 魔法方法与综合实战](09-面向对象/05-魔法方法与综合实战.md) —— `__str__`/`__repr__`/`__eq__`/`__len__` 与迷你购物车
+
+### 第 10 章 进阶特性
+- [10.1 迭代器与生成器](10-进阶特性/01-迭代器与生成器.md) —— `Iterable`/`Iterator`、`yield`、生成器表达式、`yield from` 与流式管道
+- [10.2 上下文管理器与 with](10-进阶特性/02-上下文管理器与with.md) —— `__enter__`/`__exit__`、`@contextmanager`、`ExitStack` 与事务回滚
+- [10.3 推导式与函数式工具](10-进阶特性/03-推导式与函数式工具.md) —— 推导式、`lambda`、`functools`、`itertools` 与 `collections`
+- [10.4 类型注解、dataclass 与枚举](10-进阶特性/04-类型注解与dataclass.md) —— `X | Y`、泛型、`Protocol`、`@dataclass`、`Enum` 与 `match...case`
+- [10.5 深浅拷贝、描述符与元编程](10-进阶特性/05-深浅拷贝与高级面向对象.md) —— `deepcopy`、异常链、`ABC`、`__slots__`、描述符与 `__init_subclass__`
+
+### 第 11 章 并发与异步编程
+- [11.1 并发、并行与 GIL](11-并发与异步编程/01-并发概念与GIL.md) —— I/O vs CPU 密集、GIL 机制与三大并发模型选型
+- [11.2 多线程与多进程](11-并发与异步编程/02-多线程与多进程.md) —— `Lock`/`Queue`、`ThreadPoolExecutor`/`ProcessPoolExecutor` 与实测对比
+- [11.3 协程与 async / await 入门](11-并发与异步编程/03-协程与async-await入门.md) —— 事件循环、`gather`/`create_task` 与阻塞陷阱
+- [11.4 asyncio 进阶与异步生态](11-并发与异步编程/04-asyncio进阶与异步生态.md) —— `TaskGroup`、`timeout`、`Semaphore`、`async with`/`async for` 与 `to_thread`
+- [11.5 综合实战：限流异步任务调度器](11-并发与异步编程/05-异步并发实战.md) —— 限流、超时、重试、异步会话与结构化并发综合实战
+
+### 第 12 章 工程化进阶
+- [12.1 现代标准库：pathlib 与正则表达式](12-工程化进阶/01-现代标准库pathlib与正则.md) —— `Path` 路径操作与 `re` 常用匹配、分组、脱敏
+- [12.2 日志模块 logging](12-工程化进阶/02-日志模块logging.md) —— 5 个级别、`basicConfig`、`RotatingFileHandler` 与 `logger.exception`
+- [12.3 单元测试 pytest](12-工程化进阶/03-单元测试pytest.md) —— `assert`、`raises`、`parametrize`、`fixture`/`tmp_path` 与异步测试
 
 ### 附录
 - [附录 A：常见报错速查](附录/01-常见报错速查.md)

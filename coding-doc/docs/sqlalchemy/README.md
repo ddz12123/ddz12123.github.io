@@ -18,7 +18,8 @@ flowchart LR
     C1["第 1 章<br/>入门准备"] --> C2["第 2 章<br/>核心基础<br/>Engine / Model / Session"]
     C2 --> C3["第 3 章<br/>增删改查<br/>select / filter / update"]
     C3 --> C4["第 4 章<br/>表关系与 N+1<br/>selectinload / joinedload"]
-    C4 --> C5["第 5 章<br/>进阶与实战<br/>聚合 / 事务 / Alembic / 异步 / FastAPI"]
+    C4 --> C5["第 5 章<br/>进阶与实战<br/>聚合 / 事务 / 异步 / FastAPI"]
+    C5 --> C6["第 6 章<br/>Alembic 数据库迁移<br/>入门 / 日常 / 盲区 / 协作"]
 ```
 
 ## 目录
@@ -64,9 +65,17 @@ flowchart LR
 | --- | --- |
 | [5.1 连接查询与聚合统计](05-进阶主题/01-连接查询与聚合.md) | `join`/`outerjoin`、`func` 聚合、`group_by`/`having` 与子查询 |
 | [5.2 事务处理](05-进阶主题/02-事务处理.md) | `session.begin()`、转账回滚、保存点 `begin_nested()`、乐观锁与行锁 |
-| [5.3 Alembic 数据库迁移](05-进阶主题/03-Alembic数据库迁移.md) | 初始化、配置、生成与审查、SQLite 批处理模式、升级与回滚 |
-| [5.4 异步 SQLAlchemy](05-进阶主题/04-异步SQLAlchemy.md) | `create_async_engine`、`AsyncSession`、`MissingGreenlet` 彻底避坑 |
-| [5.5 接入 FastAPI 实战](05-进阶主题/05-接入FastAPI实战.md) | 把 FastAPI 5.1 的内存 TodoStore 替换为 SQLAlchemy 2.0 Repository |
+| [5.3 异步 SQLAlchemy](05-进阶主题/03-异步SQLAlchemy.md) | `create_async_engine`、`AsyncSession`、`MissingGreenlet` 彻底避坑 |
+| [5.4 接入 FastAPI 实战](05-进阶主题/04-接入FastAPI实战.md) | 把 FastAPI 5.1 的内存 TodoStore 替换为 SQLAlchemy 2.0 Repository |
+
+### 第 6 章 Alembic 数据库迁移（`06-Alembic数据库迁移/`）
+
+| 文件 | 内容 |
+| --- | --- |
+| [6.1 为什么需要 Alembic 与第一个迁移](06-Alembic数据库迁移/01-为什么需要Alembic与快速上手.md) | `create_all()` 痛点、初始化目录、只改 2 处配置跑通首个迁移 |
+| [6.2 日常迁移流程：加字段、改表与回滚](06-Alembic数据库迁移/02-日常迁移流程与常用命令.md) | 二次变更、版本链表、SQLite `render_as_batch=True`、回滚与 8 条命令 |
+| [6.3 进阶配置、自动生成盲区与数据迁移](06-Alembic数据库迁移/03-env配置与自动生成盲区.md) | 环境变量 URL、约束命名、列/表改名与非空列盲区、手写数据回填 |
+| [6.4 异步项目、FastAPI 集成与团队协作](06-Alembic数据库迁移/04-异步项目与团队协作实战.md) | 异步模板对比、禁用 `create_all()`、`merge heads` 冲突与老库接管 |
 
 ### 附录（`附录/`）
 
